@@ -1,0 +1,4843 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>方向幕ステッカー・インレタ生成ツール</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --bg-deep: #020617;
+      --panel: #1e293b;
+      --panel-alt: #263348;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --warn-bg: #451a03;
+      --warn-border: #f59e0b;
+      --warn-text: #fde68a;
+      --err-bg: #450a0a;
+      --err-border: #ef4444;
+      --err-text: #fecaca;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100vh;
+      margin: 0;
+      overflow: hidden;
+      font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      flex-shrink: 0;
+      padding: 8px 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 600;
+    }
+
+    .badge {
+      font-size: 0.74rem;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: #0c4a6e;
+      color: #bae6fd;
+      border: 1px solid #0284c7;
+      white-space: nowrap;
+    }
+
+    .banner-strip {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 0 12px;
+    }
+
+    .banner-strip:empty {
+      display: none;
+    }
+
+    .banner {
+      display: none;
+      margin-top: 6px;
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-size: 0.84rem;
+      border: 1px solid transparent;
+    }
+
+    .banner.show {
+      display: block;
+    }
+
+    .banner.error {
+      background: var(--err-bg);
+      border-color: var(--err-border);
+      color: var(--err-text);
+    }
+
+    .banner.warning {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn-text);
+    }
+
+    /* 2ペイン全体コンテナ（100vh固定・画面スクロールなし） */
+    .app-shell {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 68%) minmax(340px, 32%);
+      overflow: hidden;
+    }
+
+    /* 左ペイン: 固定プレビューエリア（約68%） */
+    .preview-pane {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+      overflow: hidden;
+      background: var(--bg-deep);
+      border-right: 1px solid var(--border);
+    }
+
+    .tab-bar {
+      flex-shrink: 0;
+      display: flex;
+      gap: 6px;
+      padding: 8px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      background: var(--bg);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+
+    .tab-btn:hover {
+      color: var(--text);
+      border-color: var(--accent);
+    }
+
+    .tab-btn.active {
+      background: #0c4a6e;
+      color: #f8fafc;
+      border-color: var(--accent);
+    }
+
+    .preview-toolbar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 6px 14px;
+      background: #0b1324;
+      border-bottom: 1px solid var(--border);
+      min-height: 40px;
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .toolbar-btn {
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      border-radius: 5px;
+    }
+
+    .zoom-val {
+      font-family: Consolas, monospace;
+      font-size: 0.8rem;
+      color: var(--accent);
+      min-width: 46px;
+      text-align: center;
+      font-weight: 600;
+    }
+
+    .preview-stage {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      padding: 10px;
+    }
+
+    .stage-panel {
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .canvas-wrap {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      background: var(--bg-deep);
+      border: 2px dashed var(--border);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .canvas-wrap.dragover {
+      border-color: var(--accent);
+      background: #082f49;
+    }
+
+    canvas {
+      display: block;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    .placeholder {
+      position: absolute;
+      text-align: center;
+      color: var(--muted);
+      padding: 24px;
+      pointer-events: none;
+      font-size: 0.9rem;
+    }
+
+    .result-box {
+      flex: 1;
+      min-height: 0;
+      background: var(--bg-deep);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      overflow: hidden;
+      position: relative;
+      user-select: none;
+    }
+
+    .result-box.pannable {
+      cursor: grab;
+    }
+
+    .result-box.panning {
+      cursor: grabbing;
+    }
+
+    .result-zoom-layer {
+      transform-origin: center center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      will-change: transform;
+    }
+
+    .result-img-wrap {
+      position: relative;
+      display: inline-block;
+      line-height: 0;
+    }
+
+    .result-box img {
+      max-width: 100%;
+      max-height: 100%;
+      display: block;
+      border: 1px solid #475569;
+      background: repeating-conic-gradient(#1e293b 0% 25%, #0f172a 0% 50%) 50% / 16px 16px;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    .result-box img.eyedropper-active {
+      cursor: crosshair;
+      outline: 2px solid #f59e0b;
+    }
+
+    .result-box img.region-active {
+      cursor: crosshair;
+      outline: 2px solid #22c55e;
+    }
+
+    .compare-badge {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 5;
+      display: none;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      background: rgba(245, 158, 11, 0.92);
+      color: #1c1917;
+      pointer-events: none;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    }
+
+    .compare-badge.show {
+      display: inline-block;
+    }
+
+    .region-select-box {
+      position: absolute;
+      border: 2px dashed #22c55e;
+      background: rgba(34, 197, 94, 0.2);
+      pointer-events: none;
+      display: none;
+    }
+
+    .brush-overlay-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .brush-overlay-canvas.active {
+      pointer-events: auto;
+      cursor: none;
+    }
+
+    .brush-overlay-canvas.active.shape-cursor {
+      cursor: crosshair;
+    }
+
+    /* 手動レタッチ時のブラシサイズ表示用円形カーソル */
+    .brush-cursor-ring {
+      position: absolute;
+      left: 0;
+      top: 0;
+      pointer-events: none;
+      z-index: 6;
+      display: none;
+      border-radius: 50%;
+      transform: translate3d(0, 0, 0) translate(-50%, -50%);
+      will-change: transform;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(0, 0, 0, 0.7);
+    }
+
+    .brush-cursor-ring::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 2px;
+      height: 2px;
+      border-radius: 50%;
+      background: #38bdf8;
+      transform: translate(-50%, -50%);
+    }
+
+    .brush-cursor-ring.erase {
+      border-color: #38bdf8;
+    }
+
+    .preview-footer {
+      flex-shrink: 0;
+      padding: 0 10px 10px;
+    }
+
+    .coords-bar {
+      font-family: Consolas, monospace;
+      font-size: 0.76rem;
+      color: var(--muted);
+      background: var(--panel);
+      padding: 7px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      background: var(--panel);
+      padding: 7px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    .meta-grid strong {
+      color: var(--text);
+      display: block;
+      font-size: 0.82rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 右ペイン: 独立スクロール操作パネル（約32%） */
+    .controls-pane {
+      min-height: 0;
+      height: 100%;
+      overflow-y: auto;
+      padding: 14px;
+      background: var(--panel);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .controls-pane::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    .controls-pane::-webkit-scrollbar-track {
+      background: var(--bg);
+    }
+
+    .controls-pane::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 4px;
+    }
+
+    .tab-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .field-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    input[type="number"],
+    select {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 0.86rem;
+      width: 100%;
+    }
+
+    button,
+    .file-btn {
+      background: var(--panel-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 12px;
+      font-size: 0.84rem;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    button:hover,
+    .file-btn:hover {
+      border-color: var(--accent);
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #082f49;
+      border-color: var(--accent);
+      font-weight: 700;
+      padding: 8px 16px;
+    }
+
+    button.primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    button.active-toggle {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    button:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    .hint {
+      font-size: 0.77rem;
+      color: var(--muted);
+    }
+
+    /* アコーディオン */
+    details.accordion {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    details.accordion > summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 9px 12px;
+      background: #162236;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+      border-bottom: 1px solid transparent;
+    }
+
+    details.accordion[open] > summary {
+      border-bottom-color: var(--border);
+    }
+
+    details.accordion > summary::after {
+      content: "▸";
+      color: var(--accent);
+      font-size: 0.9rem;
+      transition: transform 0.15s;
+    }
+
+    details.accordion[open] > summary::after {
+      transform: rotate(90deg);
+    }
+
+    details.accordion > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .accordion-body {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .cleanse-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .mode-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      font-size: 0.84rem;
+    }
+
+    .mode-group label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+
+    .color-pickers {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.8rem;
+    }
+
+    .color-pickers label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    input[type="color"] {
+      width: 28px;
+      height: 24px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: transparent;
+      padding: 0;
+      cursor: pointer;
+    }
+
+    .type-slots {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .type-slot {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.8rem;
+    }
+
+    .type-slot-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .type-slot-title {
+      font-weight: 600;
+      color: var(--text);
+      margin-right: 2px;
+    }
+
+    .type-slot button {
+      padding: 4px 8px;
+      font-size: 0.76rem;
+    }
+
+    .swatch-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      background: var(--bg);
+      padding: 3px 7px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+    }
+
+    .swatch-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      border: 1px solid #cbd5e1;
+      display: inline-block;
+      background: transparent;
+    }
+
+    .preset-btn {
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      border-radius: 4px;
+      border: 1px solid #cbd5e1;
+    }
+
+    .slider-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .slider-item {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 0.8rem;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .slider-item span.val {
+      font-family: Consolas, monospace;
+      color: var(--accent);
+      font-weight: 600;
+      font-size: 0.8rem;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      margin: 0;
+      accent-color: var(--accent);
+    }
+
+    .round-pen-box {
+      display: none;
+      background: var(--panel);
+      border: 1px solid #0284c7;
+      border-radius: 6px;
+      padding: 9px 10px;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .region-toolbar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 0.8rem;
+    }
+
+    .region-toolbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .region-toolbar select {
+      width: auto;
+      min-width: 0;
+      padding: 4px 6px;
+      font-size: 0.78rem;
+    }
+
+    .region-toolbar button {
+      padding: 4px 9px;
+      font-size: 0.78rem;
+    }
+
+    .export-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .export-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .export-box h3 {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--accent);
+    }
+
+    .export-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.82rem;
+    }
+
+    .export-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .export-row input[type="number"],
+    .export-row select {
+      width: auto;
+      min-width: 84px;
+    }
+
+    .status-text {
+      font-size: 0.8rem;
+      color: #86efac;
+      min-height: 1.1em;
+    }
+
+    /* パーツ保存・合成用UI */
+    .part-save-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .part-save-row input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 0.82rem;
+    }
+
+    .parts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      max-height: 220px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .part-card {
+      position: relative;
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      padding: 6px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .part-card:hover {
+      border-color: var(--accent);
+    }
+
+    .part-card.selected {
+      border-color: #38bdf8;
+      background: #0c4a6e;
+    }
+
+    .part-thumb-box {
+      width: 100%;
+      height: 48px;
+      background: #020617;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .part-thumb-box img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .part-meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.76rem;
+    }
+
+    .part-name {
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .part-sub {
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    .part-del-btn {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      line-height: 1;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .part-del-btn:hover {
+      border-color: #ef4444;
+      color: #fecaca;
+    }
+
+    .part-edit-btn {
+      position: absolute;
+      top: 3px;
+      right: 26px;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      line-height: 1;
+      background: rgba(12, 74, 110, 0.92);
+      border: 1px solid #0284c7;
+      color: #e0f2fe;
+    }
+
+    .part-edit-btn:hover {
+      background: #0284c7;
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    @media (max-width: 960px) {
+      html,
+      body {
+        height: auto;
+        overflow: auto;
+      }
+
+      .app-shell {
+        grid-template-columns: 1fr;
+        overflow: visible;
+      }
+
+      .preview-pane {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        min-height: 58vh;
+      }
+
+      .controls-pane {
+        height: auto;
+        overflow-y: visible;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>方向幕ステッカー・インレタ生成ツール</h1>
+    <span class="badge">台形補正・色クレンジング・PDF / SVG出力</span>
+  </header>
+
+  <div class="banner-strip">
+    <!-- 日本語エラーメッセージ表示領域 -->
+    <div id="errorBanner" class="banner error" role="alert"></div>
+    <!-- 解像度不足・上限調整などの警告表示領域 -->
+    <div id="warningBanner" class="banner warning" role="status"></div>
+  </div>
+
+  <!-- 画面全体（100vh）の左右2ペイン構成 -->
+  <main class="app-shell">
+    <!-- 左ペイン（約68%）: プレビュー専用エリア（固定表示） -->
+    <section class="preview-pane">
+      <!-- 上部モード切替タブ -->
+      <nav class="tab-bar" aria-label="作業ステップ切替">
+        <button type="button" class="tab-btn active" data-tab="crop">1. 切り出し・台形補正</button>
+        <button type="button" class="tab-btn" data-tab="cleanse">2. 色クレンジング・整形</button>
+        <button type="button" class="tab-btn" data-tab="export">3. 出力</button>
+        <button type="button" class="tab-btn" data-tab="compose">4. 種別×行先 合成</button>
+      </nav>
+
+      <!-- プレビュー補助ツールバー -->
+      <div class="preview-toolbar">
+        <div id="cropToolbar" class="toolbar-group" style="width: 100%; justify-content: space-between;">
+          <span class="hint">1:左上 → 2:右上 → 3:右下 → 4:左下（ドラッグ中ルーペ表示）</span>
+          <span class="hint">右パネルから読み込み＆「補正」実行</span>
+        </div>
+
+        <div id="resultToolbar" class="toolbar-group" style="display: none; width: 100%; justify-content: space-between;">
+          <div class="toolbar-group">
+            <button id="zoomOutBtn" type="button" class="toolbar-btn" title="縮小">－</button>
+            <span id="zoomValText" class="zoom-val">100%</span>
+            <button id="zoomInBtn" type="button" class="toolbar-btn" title="拡大">＋</button>
+            <button id="zoomResetBtn" type="button" class="toolbar-btn" title="画面にフィット（ダブルクリックでもリセット）">フィット</button>
+            <button id="compareHoldBtn" type="button" class="toolbar-btn" disabled title="押し続けている間、補正前の元画像を表示します">長押しで元画像比較</button>
+            <button id="compareToggleBtn" type="button" class="toolbar-btn" disabled title="元画像（Before）と処理後（After）を切り替えます">比較固定</button>
+          </div>
+          <span class="hint" id="previewModeHint">ホイール拡大・拡大時ドラッグ移動可</span>
+        </div>
+      </div>
+
+      <!-- プレビュー本体ステージ（自動フィット） -->
+      <div class="preview-stage">
+        <!-- タブ1: 元画像＆4隅ドラッグCanvas -->
+        <div id="cropStage" class="stage-panel">
+          <div id="canvasWrap" class="canvas-wrap">
+            <canvas id="sourceCanvas" width="760" height="480"></canvas>
+            <div id="canvasPlaceholder" class="placeholder">
+              ここに PNG / JPG 画像をドラッグ＆ドロップするか、<br />
+              右パネルの「ファイルを選択」・フォルダ選択・<strong>Ctrl + V でクリップボード貼付</strong> で読み込んでください。
+            </div>
+          </div>
+        </div>
+
+        <!-- タブ2・3共通: クレンジング結果プレビュー -->
+        <div id="resultStage" class="stage-panel" style="display: none;">
+          <div id="resultBox" class="result-box">
+            <span id="compareBadge" class="compare-badge">Before（元画像）</span>
+            <div id="brushCursorRing" class="brush-cursor-ring"></div>
+            <span class="hint" id="resultPlaceholder">「1. 切り出し・台形補正」タブで「補正」ボタンを押すとここに結果が表示されます。</span>
+            <div id="resultZoomLayer" class="result-zoom-layer">
+              <div id="resultImgWrap" class="result-img-wrap" style="display: none;">
+                <img id="resultImg" alt="台形補正・色クレンジング後のプレビュー" draggable="false" />
+                <div id="regionSelectBox" class="region-select-box"></div>
+                <canvas id="brushOverlayCanvas" class="brush-overlay-canvas"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 下部メタ情報・座標表示 -->
+      <div class="preview-footer">
+        <div id="coordsBar" class="coords-bar">
+          元画像実ピクセル座標: 未読み込み
+        </div>
+        <div id="metaGrid" class="meta-grid" style="display: none;">
+          <div>元画像サイズ<strong id="metaSource">-</strong></div>
+          <div>実寸目標ピクセル<strong id="metaTarget">-</strong></div>
+          <div>プレビューサイズ<strong id="metaPreview">-</strong></div>
+          <div>色割合 (黒/白/種別)<strong id="metaRatios">-</strong></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右ペイン（約32%）: タブ連動コントロールパネル（ここだけ独立縦スクロール） -->
+    <aside class="controls-pane">
+      <!-- タブ1パネル: 切り出し・台形補正 -->
+      <div id="tabPanelCrop" class="tab-panel">
+        <div class="panel-box">
+          <h2 class="panel-title">画像読み込み</h2>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <label class="file-btn" style="flex: 1;">
+              <span>ファイルを選択</span>
+              <input id="fileInput" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden />
+            </label>
+            <button id="pasteClipboardBtn" type="button" style="flex: 1;" title="Ctrl+V でも貼り付けできます">クリップボード貼付</button>
+          </div>
+          <div class="field">
+            <label for="localImageSelect">フォルダ内の画像から選択</label>
+            <select id="localImageSelect">
+              <option value="">-- フォルダ内画像なし --</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="panel-box">
+          <h2 class="panel-title">実寸サイズ・DPI・補正実行</h2>
+          <div class="field-grid">
+            <div class="field">
+              <label for="widthMm">幅 (mm)</label>
+              <input id="widthMm" type="number" step="0.1" min="0.1" value="80.0" />
+            </div>
+            <div class="field">
+              <label for="heightMm">高さ (mm)</label>
+              <input id="heightMm" type="number" step="0.1" min="0.1" value="25.0" />
+            </div>
+            <div class="field">
+              <label for="dpiInput">解像度 (DPI)</label>
+              <input id="dpiInput" type="number" step="10" min="1" max="1200" value="600" />
+            </div>
+          </div>
+          <div style="display: flex; gap: 8px; margin-top: 4px;">
+            <button id="resetQuadBtn" type="button" disabled style="flex: 1;">4隅リセット</button>
+            <button id="warpBtn" type="button" class="primary" disabled style="flex: 1.6;">補正</button>
+          </div>
+          <span class="hint">「補正」を押すと台形補正を行い、自動で「2. 色クレンジング・整形」タブへ移ります。</span>
+        </div>
+      </div>
+
+      <!-- タブ2パネル: Phase 2 テカリ除去・色分離・整形 -->
+      <div id="tabPanelCleanse" class="tab-panel" style="display: none;">
+        <!-- Phase 2: テカリ除去・色分離コントロールパネル -->
+        <div class="panel-box">
+          <div class="cleanse-row">
+            <div class="mode-group">
+              <span>モード:</span>
+              <label>
+                <input type="radio" name="cleanseMode" value="recolor" checked />
+                ベタ色リカラー（推奨）
+              </label>
+              <label>
+                <input type="radio" name="cleanseMode" value="original" />
+                元色補正
+              </label>
+            </div>
+          </div>
+          <div class="color-pickers">
+            <label>
+              黒地:
+              <input id="blackHexInput" type="color" value="#000000" />
+            </label>
+            <label>
+              白文字:
+              <input id="whiteHexInput" type="color" value="#FFFFFF" />
+            </label>
+          </div>
+        </div>
+
+        <!-- 1. 基本調整 -->
+        <details class="accordion" open>
+          <summary>基本調整（色指定・二値化）</summary>
+          <div class="accordion-body">
+            <!-- 種別色スロット（2色幕対応: 例・通勤特急の橙とえんじ赤） -->
+            <div class="type-slots">
+              <div class="type-slot">
+                <div class="type-slot-row">
+                  <span class="type-slot-title">種別色 1</span>
+                  <button id="eyedropperBtn0" type="button" disabled>スポイト</button>
+                  <button id="clearPickedBtn0" type="button" disabled>クリア</button>
+                  <span class="swatch-box">
+                    <span id="pickedSwatch0" class="swatch-dot"></span>
+                    <span id="pickedRgbText0">未指定</span>
+                  </span>
+                </div>
+                <div class="type-slot-row">
+                  <span class="hint">出力色:</span>
+                  <input id="typeHexInput0" type="color" value="#FF6600" title="種別色1の再着色" />
+                  <button type="button" class="preset-btn" data-slot="0" data-hex="#FF6600" style="background:#FF6600;" title="橙 (#FF6600)"></button>
+                  <button type="button" class="preset-btn" data-slot="0" data-hex="#E60012" style="background:#E60012;" title="赤 (#E60012)"></button>
+                  <button type="button" class="preset-btn" data-slot="0" data-hex="#009944" style="background:#009944;" title="緑 (#009944)"></button>
+                  <button type="button" class="preset-btn" data-slot="0" data-hex="#0068B7" style="background:#0068B7;" title="青 (#0068B7)"></button>
+                  <button type="button" class="preset-btn" data-slot="0" data-hex="#FFD400" style="background:#FFD400;" title="黄 (#FFD400)"></button>
+                </div>
+              </div>
+
+              <div class="type-slot">
+                <div class="type-slot-row">
+                  <span class="type-slot-title">種別色 2</span>
+                  <button id="eyedropperBtn1" type="button" disabled>スポイト</button>
+                  <button id="clearPickedBtn1" type="button" disabled>クリア</button>
+                  <span class="swatch-box">
+                    <span id="pickedSwatch1" class="swatch-dot"></span>
+                    <span id="pickedRgbText1">未指定（2色目用）</span>
+                  </span>
+                </div>
+                <div class="type-slot-row">
+                  <span class="hint">出力色:</span>
+                  <input id="typeHexInput1" type="color" value="#A51C30" title="種別色2の再着色" />
+                  <button type="button" class="preset-btn" data-slot="1" data-hex="#A51C30" style="background:#A51C30;" title="えんじ (#A51C30)"></button>
+                  <button type="button" class="preset-btn" data-slot="1" data-hex="#E60012" style="background:#E60012;" title="赤 (#E60012)"></button>
+                  <button type="button" class="preset-btn" data-slot="1" data-hex="#FF6600" style="background:#FF6600;" title="橙 (#FF6600)"></button>
+                  <button type="button" class="preset-btn" data-slot="1" data-hex="#0068B7" style="background:#0068B7;" title="青 (#0068B7)"></button>
+                  <button type="button" class="preset-btn" data-slot="1" data-hex="#7D3C98" style="background:#7D3C98;" title="紫 (#7D3C98)"></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="color-pickers">
+              <label title="2色幕で文字のフチに別の種別色が混ざるのを防ぎます">
+                <input id="unifyTypeCheckbox" type="checkbox" checked />
+                種別パーツ単色統一
+              </label>
+            </div>
+
+            <div class="slider-grid">
+              <div class="slider-item">
+                <div class="slider-head">
+                  <span>白抽出方式</span>
+                  <span class="val" style="font-size: 0.72rem;">色分離</span>
+                </div>
+                <select id="whiteDetectModeSelect">
+                  <option value="hsv" selected>HSV（明るさ＋無彩色・推奨）</option>
+                  <option value="blue_channel">RGB B(青)チャンネル（赤・橙向け）</option>
+                  <option value="luminance">Lab明度のみ（従来方式）</option>
+                </select>
+              </div>
+              <label class="slider-item" id="whiteMaxSatRow">
+                <div class="slider-head">
+                  <span>白判定 彩度上限 S (0〜255)</span>
+                  <span id="whiteMaxSatVal" class="val">70</span>
+                </div>
+                <input id="whiteMaxSatSlider" type="range" min="0" max="255" step="1" value="70" />
+              </label>
+              <label class="slider-item">
+                <div class="slider-head">
+                  <span>白黒しきい値 (0〜255)</span>
+                  <span id="bwThresholdVal" class="val">128</span>
+                </div>
+                <input id="bwThresholdSlider" type="range" min="0" max="255" step="1" value="128" />
+              </label>
+              <label class="slider-item">
+                <div class="slider-head">
+                  <span>彩度 / Lab色距離 (0〜255)</span>
+                  <span id="colorDistVal" class="val">60</span>
+                </div>
+                <input id="colorDistSlider" type="range" min="0" max="255" step="1" value="60" />
+              </label>
+              <label class="slider-item">
+                <div class="slider-head">
+                  <span>ノイズ除去強度 (0〜5)</span>
+                  <span id="denoiseVal" class="val">1</span>
+                </div>
+                <input id="denoiseSlider" type="range" min="0" max="5" step="1" value="1" />
+              </label>
+              <label class="slider-item">
+                <div class="slider-head">
+                  <span>輪郭なめらかさ (0〜5)</span>
+                  <span id="edgeSmoothVal" class="val">1</span>
+                </div>
+                <input id="edgeSmoothSlider" type="range" min="0" max="5" step="1" value="1" />
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <!-- 2. 色別エッジ補正 -->
+        <details class="accordion">
+          <summary>色別エッジ補正（太さ・外周トリム）</summary>
+          <div class="accordion-body">
+            <div class="slider-grid">
+              <label class="slider-item">
+                <div class="slider-head">
+                  <span>外周トリミング (0〜10px)</span>
+                  <span id="edgeTrimVal" class="val">10</span>
+                </div>
+                <input id="edgeTrimSlider" type="range" min="0" max="10" step="1" value="10" />
+              </label>
+              <label class="slider-item">
+                <div class="slider-head">
+                  <span>白文字 太さ微調整 (-2〜+2)</span>
+                  <span id="whiteAdjustVal" class="val">0.0</span>
+                </div>
+                <input id="whiteAdjustSlider" type="range" min="-2.0" max="2.0" step="0.1" value="0" />
+              </label>
+              <label class="slider-item">
+                <div class="slider-head">
+                  <span>種別色1 太さ微調整 (-2〜+2)</span>
+                  <span id="type1AdjustVal" class="val">-1.2</span>
+                </div>
+                <input id="type1AdjustSlider" type="range" min="-2.0" max="2.0" step="0.1" value="-1.2" />
+              </label>
+              <label class="slider-item">
+                <div class="slider-head">
+                  <span>種別色2 太さ微調整 (-2〜+2)</span>
+                  <span id="type2AdjustVal" class="val">-1.2</span>
+                </div>
+                <input id="type2AdjustSlider" type="range" min="-2.0" max="2.0" step="0.1" value="-1.2" />
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <!-- 3. 丸ペン整形・輪郭方式 -->
+        <details class="accordion">
+          <summary>丸ペン整形・輪郭方式</summary>
+          <div class="accordion-body">
+            <div class="mode-group">
+              <span>描画方式:</span>
+              <label>
+                <input type="radio" name="renderMode" value="contour" />
+                輪郭モード（標準）
+              </label>
+              <label>
+                <input type="radio" name="renderMode" value="round_pen" checked />
+                丸ペン整形モード（円形モルフォロジー）
+              </label>
+            </div>
+
+            <!-- 線幅ベース・丸ペン整形（円形モルフォロジー）設定パネル -->
+            <div id="roundPenPanel" class="round-pen-box" style="display: flex;">
+              <div class="slider-grid">
+                <label class="slider-item" title="推定した線半径 R に対する円形OPENの係数 k（大きいほど外側のトゲを強く丸め、細い線が細りやすくなります）">
+                  <div class="slider-head">
+                    <span>丸ペン整形強度 (係数 k: 0.30〜0.95)</span>
+                    <span id="roundPenKVal" class="val">0.60</span>
+                  </div>
+                  <input id="roundPenKSlider" type="range" min="0.30" max="0.95" step="0.05" value="0.60" />
+                </label>
+                <label class="slider-item" title="推定した線半径 R に対する円形CLOSEの係数（線の途切れやくびれ・欠けを埋めます）">
+                  <div class="slider-head">
+                    <span>欠け埋め強度 (0.00〜0.60)</span>
+                    <span id="roundPenCloseVal" class="val">0.00</span>
+                  </div>
+                  <input id="roundPenCloseSlider" type="range" min="0.00" max="0.60" step="0.05" value="0.00" />
+                </label>
+              </div>
+            </div>
+
+            <div class="color-pickers">
+              <label title="各色マスクをvtracer(spline)で一度ベクター化して高解像度再描画し、丸ゴシック等の輪郭を滑らかにします">
+                <input id="vectorSmoothCheckbox" type="checkbox" checked />
+                輪郭スムージング（ベクター経由）
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <!-- 4. 幾何学クリーンアップ -->
+        <details class="accordion">
+          <summary>幾何学クリーンアップ（直線分割・角丸枠）</summary>
+          <div class="accordion-body">
+            <div class="color-pickers">
+              <label title="種別色背景（左）と黒地背景（右）の境界線を完全な垂直直線で2分割します">
+                <input id="straightSplitCheckbox" type="checkbox" checked />
+                背景2分割を直線化
+              </label>
+              <label title="種別文字を囲む白い角丸四角形を完全対称な図形として描き直し、上に文字を合成します">
+                <input id="redrawRoundedBoxCheckbox" type="checkbox" />
+                角丸枠を図形再描画
+              </label>
+            </div>
+            <div class="slider-grid">
+              <label class="slider-item">
+                <div class="slider-head">
+                  <span>境界X位置 (0=自動 / 15〜85%)</span>
+                  <span id="splitXVal" class="val">自動</span>
+                </div>
+                <input id="splitXSlider" type="range" min="0" max="85" step="0.5" value="0" />
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <!-- 5. 区域色変更・手動レタッチ -->
+        <details id="retouchAccordion" class="accordion">
+          <summary>区域色変更・手動レタッチ</summary>
+          <div class="accordion-body">
+            <!-- 区域選択による部分色変更ツールバー -->
+            <div class="region-toolbar">
+              <div class="region-toolbar-row">
+                <button id="regionModeBtn" type="button" disabled>区域選択で色変更</button>
+                <span id="regionCountText" class="hint">適用: 0件</span>
+              </div>
+              <div class="region-toolbar-row">
+                <label>
+                  変更先:
+                  <select id="regionTargetSelect">
+                    <option value="type_0" selected>種別色 1</option>
+                    <option value="type_1">種別色 2</option>
+                    <option value="white">白文字</option>
+                    <option value="black">黒地</option>
+                  </select>
+                </label>
+                <label>
+                  対象:
+                  <select id="regionScopeSelect">
+                    <option value="type" selected>種別色のみ（白黒保護）</option>
+                    <option value="non_white">白以外を変更</option>
+                    <option value="all">矩形内すべて</option>
+                  </select>
+                </label>
+              </div>
+              <div class="region-toolbar-row">
+                <button id="undoRegionBtn" type="button" disabled>1つ戻す</button>
+                <button id="clearRegionsBtn" type="button" disabled>区域クリア</button>
+              </div>
+            </div>
+
+            <!-- Phase 5: 手動レタッチ（フリーハンド / 直線 / 角丸枠 / 矩形塗潰 / 消しゴム）ツールバー -->
+            <div class="region-toolbar">
+              <div class="region-toolbar-row">
+                <button id="brushModeBtn" type="button" disabled>手動ブラシ / 図形 / 消しゴム</button>
+                <span id="brushCountText" class="hint">描画: 0画</span>
+              </div>
+              <div class="region-toolbar-row">
+                <button id="brushFreehandBtn" type="button" class="active-toggle">フリーハンド</button>
+                <button id="brushLineBtn" type="button">直線モード</button>
+                <button id="brushRRectBtn" type="button">角丸枠</button>
+                <button id="brushFillRectBtn" type="button">矩形塗潰</button>
+              </div>
+              <span class="hint">Shift: 角度スナップ/縦横ロック / Ctrl+Z: 1画戻す</span>
+              <div class="region-toolbar-row">
+                <label style="flex: 1;">
+                  色:
+                  <select id="brushTargetSelect">
+                    <option value="white" selected>白文字</option>
+                    <option value="black">黒地</option>
+                    <option value="type_0">種別色 1</option>
+                    <option value="type_1">種別色 2</option>
+                    <option value="erase">消しゴム（修正戻す）</option>
+                  </select>
+                </label>
+                <button id="brushPickColorBtn" type="button" disabled title="プレビュー上の色をクリックして描画色に設定します">画像から色拾い</button>
+              </div>
+              <div id="brushSizeRow" class="region-toolbar-row">
+                <label style="display: flex; align-items: center; gap: 6px; width: 100%;">
+                  <span>太さ(px):</span>
+                  <input id="brushRadiusSlider" type="range" min="1" max="30" step="0.5" value="6" style="flex: 1;" />
+                  <span id="brushRadiusVal" class="val">6.0</span>
+                </label>
+              </div>
+
+              <!-- 角丸枠ツール詳細設定（配置後に四隅・辺ハンドルで調整して確定） -->
+              <div id="roundedRectPanel" class="round-pen-box">
+                <div class="mode-group">
+                  <span>種類:</span>
+                  <label>
+                    <input type="radio" name="rrectFillMode" value="stroke" checked />
+                    線のみ
+                  </label>
+                  <label>
+                    <input type="radio" name="rrectFillMode" value="fill" />
+                    塗りつぶし
+                  </label>
+                </div>
+                <div class="slider-grid">
+                  <label class="slider-item" id="rrectStrokeRow">
+                    <div class="slider-head">
+                      <span>線の太さ (px)</span>
+                      <span id="rrectStrokeVal" class="val">6.0</span>
+                    </div>
+                    <input id="rrectStrokeSlider" type="range" min="1" max="30" step="0.5" value="6" />
+                  </label>
+                  <label class="slider-item">
+                    <div class="slider-head">
+                      <span>角丸の半径 (px)</span>
+                      <span id="rrectRadiusVal" class="val">18</span>
+                    </div>
+                    <input id="rrectRadiusSlider" type="range" min="0" max="100" step="1" value="18" />
+                  </label>
+                </div>
+                <div class="region-toolbar-row">
+                  <button id="commitRRectBtn" type="button" class="primary" disabled style="flex: 1;">確定 (Enter)</button>
+                  <button id="cancelRRectBtn" type="button" disabled>キャンセル (Esc)</button>
+                </div>
+              </div>
+
+              <div class="region-toolbar-row">
+                <button id="undoBrushBtn" type="button" disabled>1画戻す</button>
+                <button id="clearBrushBtn" type="button" disabled>ブラシクリア</button>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- 6. パーツ分割保存（種別 / 行先） -->
+        <details id="partsSaveAccordion" class="accordion">
+          <summary>パーツ分割保存（種別 / 行先）</summary>
+          <div class="accordion-body">
+            <span class="hint">背景2分割の境界X位置（自動または上記スライダー指定）で左右に分割し、高解像度PNGとして保存します。上書き先を選ぶか同名パーツがあると更新します。</span>
+            <div class="color-pickers">
+              <label title="同じ名前のパーツが既に登録されている場合、新しいIDを増やさず上書き更新します">
+                <input id="overwriteSameNameCheckbox" type="checkbox" checked />
+                同名パーツがあれば自動上書き
+              </label>
+            </div>
+            <div class="part-save-row">
+              <select id="overwriteTypePartSelect" style="flex: 1;" title="上書き更新・編集読み込みする既存種別パーツを選択">
+                <option value="">-- 種別: 新規保存 --</option>
+              </select>
+              <button id="loadTypePartEditBtn" type="button" disabled title="選んだ種別パーツを編集画面へ読み込みます">編集に読込</button>
+            </div>
+            <div class="part-save-row">
+              <input id="saveTypeNameInput" type="text" maxlength="60" placeholder="種別名（例: 通勤特急）" />
+              <button id="saveTypePartBtn" type="button" disabled>種別として保存</button>
+            </div>
+            <div class="part-save-row">
+              <select id="overwriteDestPartSelect" style="flex: 1;" title="上書き更新・編集読み込みする既存行先パーツを選択">
+                <option value="">-- 行先: 新規保存 --</option>
+              </select>
+              <button id="loadDestPartEditBtn" type="button" disabled title="選んだ行先パーツを編集画面へ読み込みます">編集に読込</button>
+            </div>
+            <div class="part-save-row">
+              <input id="saveDestNameInput" type="text" maxlength="60" placeholder="行先名（例: 渋谷）" />
+              <button id="saveDestPartBtn" type="button" disabled>行先として保存</button>
+            </div>
+            <span id="savePartStatusText" class="status-text"></span>
+          </div>
+        </details>
+      </div>
+
+      <!-- タブ3パネル: Phase 3 ステッカーPDF / インレタSVG 出力 -->
+      <div id="tabPanelExport" class="tab-panel" style="display: none;">
+        <!-- Phase 3: ステッカーPDF / インレタSVG 出力パネル -->
+        <div class="export-stack">
+          <div class="export-box">
+            <h3>A. ステッカー / デカール用PDF（実寸面付け）</h3>
+            <span class="hint">指定DPI（最大1200dpi）で高解像度処理して実寸面付けします。</span>
+            <div class="export-row">
+              <label>
+                用紙サイズ:
+                <select id="paperSizeSelect">
+                  <option value="A4" selected>A4 (210 × 297 mm)</option>
+                  <option value="hagaki">ハガキ (100 × 148 mm)</option>
+                  <option value="custom">任意サイズ</option>
+                </select>
+              </label>
+            </div>
+            <div id="customPaperWrap" class="export-row" style="display: none;">
+              <label>幅(mm): <input id="paperWidthMm" type="number" step="0.5" min="10" value="210" /></label>
+              <label>高さ(mm): <input id="paperHeightMm" type="number" step="0.5" min="10" value="297" /></label>
+            </div>
+
+            <div class="export-row">
+              <label>
+                <input id="autoFillCheckbox" type="checkbox" checked />
+                用紙いっぱいに自動敷き詰め
+              </label>
+            </div>
+            <div class="export-row">
+              <label>
+                複製個数:
+                <input id="copyCountInput" type="number" step="1" min="1" max="5000" value="10" disabled />
+              </label>
+              <label>
+                コマ間余白(mm):
+                <input id="gapMmInput" type="number" step="0.5" min="0" value="3.0" />
+              </label>
+            </div>
+
+            <div class="export-row">
+              <label>
+                <input id="showCropMarksCheckbox" type="checkbox" checked />
+                カット用トンボ（極細ガイド線）を描画
+              </label>
+            </div>
+
+            <div class="export-row">
+              <button id="exportPdfBtn" type="button" class="primary" disabled style="width: 100%;">PDFをダウンロード</button>
+              <span id="pdfStatusText" class="status-text"></span>
+            </div>
+          </div>
+
+          <div class="export-box">
+            <h3>B. インレタ / カッティング用SVG（ベクター化）</h3>
+            <div class="export-row">
+              <label>
+                <input id="svgMirrorCheckbox" type="checkbox" />
+                左右反転（ミラーリング：転写インレタ用）
+              </label>
+            </div>
+            <div class="export-row">
+              <label>
+                <input id="svgExcludeBlackCheckbox" type="checkbox" />
+                白文字のみ抜き出し（黒地透過）
+              </label>
+            </div>
+            <div class="export-row">
+              <label>
+                <input id="svgIncludeTypesCheckbox" type="checkbox" checked />
+                種別色レイヤーを含める
+              </label>
+            </div>
+
+            <div class="export-row">
+              <button id="exportSvgBtn" type="button" class="primary" disabled style="width: 100%;">SVGをダウンロード</button>
+              <span id="svgStatusText" class="status-text"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- タブ4パネル: 種別×行先 合成モード -->
+      <div id="tabPanelCompose" class="tab-panel" style="display: none;">
+        <div class="panel-box">
+          <div class="cleanse-row">
+            <h2 class="panel-title">1. 種別パーツを選択（左側）</h2>
+            <button id="refreshPartsBtn" type="button" class="toolbar-btn">一覧更新</button>
+          </div>
+          <div id="typePartsGrid" class="parts-grid"></div>
+          <span id="typePartsEmpty" class="hint">保存された種別パーツがありません。タブ2の「パーツ分割保存」から保存してください。</span>
+        </div>
+
+        <div class="panel-box">
+          <h2 class="panel-title">2. 行先パーツを選択（右側）</h2>
+          <div id="destPartsGrid" class="parts-grid"></div>
+          <span id="destPartsEmpty" class="hint">保存された行先パーツがありません。タブ2の「パーツ分割保存」から保存してください。</span>
+        </div>
+
+        <details class="accordion" open>
+          <summary>合成サイズ・行先幅の調整</summary>
+          <div class="accordion-body">
+            <div class="field-grid">
+              <div class="field">
+                <label for="composeWidthMm">出力幅 (mm)</label>
+                <input id="composeWidthMm" type="number" step="0.5" min="1" value="80.0" />
+              </div>
+              <div class="field">
+                <label for="composeHeightMm">出力高さ (mm)</label>
+                <input id="composeHeightMm" type="number" step="0.5" min="1" value="25.0" />
+              </div>
+              <div class="field">
+                <label for="composeDpi">DPI</label>
+                <input id="composeDpi" type="number" step="10" min="1" max="1200" value="600" />
+              </div>
+            </div>
+
+            <div class="slider-grid">
+              <div class="slider-item">
+                <div class="slider-head">
+                  <span>行先幅の違いへの対応</span>
+                  <span class="val" style="font-size: 0.72rem;">文字保護</span>
+                </div>
+                <select id="composeDestFitSelect">
+                  <option value="pad_center" selected>文字比率維持（黒余白補完・トリム／推奨）</option>
+                  <option value="native">原寸比率のまま連結（出力幅を自動決定）</option>
+                  <option value="stretch">出力枠いっぱいに伸縮フィット</option>
+                </select>
+              </div>
+              <label class="slider-item">
+                <div class="slider-head">
+                  <span>種別：行先の幅比率 (0=種別原寸 / 15〜55%)</span>
+                  <span id="composeTypeRatioVal" class="val">自動</span>
+                </div>
+                <input id="composeTypeRatioSlider" type="range" min="0" max="55" step="0.5" value="0" />
+              </label>
+              <label class="slider-item">
+                <div class="slider-head">
+                  <span>境界の継ぎ目オフセット (-40〜+40px)</span>
+                  <span id="composeSeamOffsetVal" class="val">0px</span>
+                </div>
+                <input id="composeSeamOffsetSlider" type="range" min="-40" max="40" step="1" value="0" />
+              </label>
+              <label class="slider-item">
+                <div class="slider-head">
+                  <span>行先の左右位置微調整 (-20〜+20%)</span>
+                  <span id="composeDestOffsetVal" class="val">0%</span>
+                </div>
+                <input id="composeDestOffsetSlider" type="range" min="-20" max="20" step="1" value="0" />
+              </label>
+            </div>
+            <span id="composeInfoText" class="hint">種別と行先を選択すると自動で合成プレビューを生成します。</span>
+          </div>
+        </details>
+
+        <div class="panel-box">
+          <h2 class="panel-title">3. 合成結果を出力</h2>
+          <span class="hint">用紙サイズ・トンボ・SVG反転/透過設定は「3. 出力」タブの設定を引き継ぎます。</span>
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <button id="composeExportPdfBtn" type="button" class="primary" disabled style="width: 100%;">合成結果をPDF出力</button>
+            <button id="composeExportSvgBtn" type="button" class="primary" disabled style="width: 100%;">合成結果をSVG出力</button>
+          </div>
+          <span id="composeExportStatusText" class="status-text"></span>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    (() => {
+      // タブ・プレビュー操作UIの参照
+      const tabBtns = document.querySelectorAll(".tab-btn");
+      const cropToolbar = document.getElementById("cropToolbar");
+      const resultToolbar = document.getElementById("resultToolbar");
+      const cropStage = document.getElementById("cropStage");
+      const resultStage = document.getElementById("resultStage");
+      const coordsBar = document.getElementById("coordsBar");
+      const metaGrid = document.getElementById("metaGrid");
+      const tabPanelCrop = document.getElementById("tabPanelCrop");
+      const tabPanelCleanse = document.getElementById("tabPanelCleanse");
+      const tabPanelExport = document.getElementById("tabPanelExport");
+      const tabPanelCompose = document.getElementById("tabPanelCompose");
+      const retouchAccordion = document.getElementById("retouchAccordion");
+      const partsSaveAccordion = document.getElementById("partsSaveAccordion");
+      const overwriteSameNameCheckbox = document.getElementById("overwriteSameNameCheckbox");
+      const overwriteTypePartSelect = document.getElementById("overwriteTypePartSelect");
+      const loadTypePartEditBtn = document.getElementById("loadTypePartEditBtn");
+      const saveTypeNameInput = document.getElementById("saveTypeNameInput");
+      const saveTypePartBtn = document.getElementById("saveTypePartBtn");
+      const overwriteDestPartSelect = document.getElementById("overwriteDestPartSelect");
+      const loadDestPartEditBtn = document.getElementById("loadDestPartEditBtn");
+      const saveDestNameInput = document.getElementById("saveDestNameInput");
+      const saveDestPartBtn = document.getElementById("saveDestPartBtn");
+      const savePartStatusText = document.getElementById("savePartStatusText");
+      const refreshPartsBtn = document.getElementById("refreshPartsBtn");
+      const typePartsGrid = document.getElementById("typePartsGrid");
+      const typePartsEmpty = document.getElementById("typePartsEmpty");
+      const destPartsGrid = document.getElementById("destPartsGrid");
+      const destPartsEmpty = document.getElementById("destPartsEmpty");
+      const composeWidthMm = document.getElementById("composeWidthMm");
+      const composeHeightMm = document.getElementById("composeHeightMm");
+      const composeDpi = document.getElementById("composeDpi");
+      const composeDestFitSelect = document.getElementById("composeDestFitSelect");
+      const composeTypeRatioSlider = document.getElementById("composeTypeRatioSlider");
+      const composeTypeRatioVal = document.getElementById("composeTypeRatioVal");
+      const composeSeamOffsetSlider = document.getElementById("composeSeamOffsetSlider");
+      const composeSeamOffsetVal = document.getElementById("composeSeamOffsetVal");
+      const composeDestOffsetSlider = document.getElementById("composeDestOffsetSlider");
+      const composeDestOffsetVal = document.getElementById("composeDestOffsetVal");
+      const composeInfoText = document.getElementById("composeInfoText");
+      const composeExportPdfBtn = document.getElementById("composeExportPdfBtn");
+      const composeExportSvgBtn = document.getElementById("composeExportSvgBtn");
+      const composeExportStatusText = document.getElementById("composeExportStatusText");
+      const zoomOutBtn = document.getElementById("zoomOutBtn");
+      const zoomInBtn = document.getElementById("zoomInBtn");
+      const zoomResetBtn = document.getElementById("zoomResetBtn");
+      const zoomValText = document.getElementById("zoomValText");
+      const compareHoldBtn = document.getElementById("compareHoldBtn");
+      const compareToggleBtn = document.getElementById("compareToggleBtn");
+      const compareBadge = document.getElementById("compareBadge");
+      const brushCursorRing = document.getElementById("brushCursorRing");
+      const resultBox = document.getElementById("resultBox");
+      const resultZoomLayer = document.getElementById("resultZoomLayer");
+
+      // DOM要素の参照
+      const fileInput = document.getElementById("fileInput");
+      const pasteClipboardBtn = document.getElementById("pasteClipboardBtn");
+      const localImageSelect = document.getElementById("localImageSelect");
+      const widthMmInput = document.getElementById("widthMm");
+      const heightMmInput = document.getElementById("heightMm");
+      const dpiInput = document.getElementById("dpiInput");
+      const resetQuadBtn = document.getElementById("resetQuadBtn");
+      const warpBtn = document.getElementById("warpBtn");
+      const canvasWrap = document.getElementById("canvasWrap");
+      const canvas = document.getElementById("sourceCanvas");
+      const ctx = canvas.getContext("2d");
+      const canvasPlaceholder = document.getElementById("canvasPlaceholder");
+      const errorBanner = document.getElementById("errorBanner");
+      const warningBanner = document.getElementById("warningBanner");
+      const resultImgWrap = document.getElementById("resultImgWrap");
+      const resultImg = document.getElementById("resultImg");
+      const regionSelectBox = document.getElementById("regionSelectBox");
+      const brushOverlayCanvas = document.getElementById("brushOverlayCanvas");
+      const brushCtx = brushOverlayCanvas.getContext("2d");
+      const resultPlaceholder = document.getElementById("resultPlaceholder");
+      const metaSource = document.getElementById("metaSource");
+      const metaTarget = document.getElementById("metaTarget");
+      const metaPreview = document.getElementById("metaPreview");
+      const metaRatios = document.getElementById("metaRatios");
+      const previewModeHint = document.getElementById("previewModeHint");
+      const blackHexInput = document.getElementById("blackHexInput");
+      const whiteHexInput = document.getElementById("whiteHexInput");
+      const unifyTypeCheckbox = document.getElementById("unifyTypeCheckbox");
+      const vectorSmoothCheckbox = document.getElementById("vectorSmoothCheckbox");
+      const straightSplitCheckbox = document.getElementById("straightSplitCheckbox");
+      const redrawRoundedBoxCheckbox = document.getElementById("redrawRoundedBoxCheckbox");
+      const renderModeRadios = document.querySelectorAll('input[name="renderMode"]');
+      const roundPenPanel = document.getElementById("roundPenPanel");
+      const roundPenKSlider = document.getElementById("roundPenKSlider");
+      const roundPenKVal = document.getElementById("roundPenKVal");
+      const roundPenCloseSlider = document.getElementById("roundPenCloseSlider");
+      const roundPenCloseVal = document.getElementById("roundPenCloseVal");
+      const typeSlotsUI = [0, 1].map((idx) => ({
+        eyedropperBtn: document.getElementById(`eyedropperBtn${idx}`),
+        clearBtn: document.getElementById(`clearPickedBtn${idx}`),
+        swatch: document.getElementById(`pickedSwatch${idx}`),
+        rgbText: document.getElementById(`pickedRgbText${idx}`),
+        hexInput: document.getElementById(`typeHexInput${idx}`),
+      }));
+      const bwThresholdSlider = document.getElementById("bwThresholdSlider");
+      const bwThresholdVal = document.getElementById("bwThresholdVal");
+      const whiteDetectModeSelect = document.getElementById("whiteDetectModeSelect");
+      const whiteMaxSatRow = document.getElementById("whiteMaxSatRow");
+      const whiteMaxSatSlider = document.getElementById("whiteMaxSatSlider");
+      const whiteMaxSatVal = document.getElementById("whiteMaxSatVal");
+      const colorDistSlider = document.getElementById("colorDistSlider");
+      const colorDistVal = document.getElementById("colorDistVal");
+      const denoiseSlider = document.getElementById("denoiseSlider");
+      const denoiseVal = document.getElementById("denoiseVal");
+      const edgeSmoothSlider = document.getElementById("edgeSmoothSlider");
+      const edgeSmoothVal = document.getElementById("edgeSmoothVal");
+      const edgeTrimSlider = document.getElementById("edgeTrimSlider");
+      const edgeTrimVal = document.getElementById("edgeTrimVal");
+      const whiteAdjustSlider = document.getElementById("whiteAdjustSlider");
+      const whiteAdjustVal = document.getElementById("whiteAdjustVal");
+      const type1AdjustSlider = document.getElementById("type1AdjustSlider");
+      const type1AdjustVal = document.getElementById("type1AdjustVal");
+      const type2AdjustSlider = document.getElementById("type2AdjustSlider");
+      const type2AdjustVal = document.getElementById("type2AdjustVal");
+      const splitXSlider = document.getElementById("splitXSlider");
+      const splitXVal = document.getElementById("splitXVal");
+      const regionModeBtn = document.getElementById("regionModeBtn");
+      const regionTargetSelect = document.getElementById("regionTargetSelect");
+      const regionScopeSelect = document.getElementById("regionScopeSelect");
+      const undoRegionBtn = document.getElementById("undoRegionBtn");
+      const clearRegionsBtn = document.getElementById("clearRegionsBtn");
+      const regionCountText = document.getElementById("regionCountText");
+      const brushModeBtn = document.getElementById("brushModeBtn");
+      const brushFreehandBtn = document.getElementById("brushFreehandBtn");
+      const brushLineBtn = document.getElementById("brushLineBtn");
+      const brushRRectBtn = document.getElementById("brushRRectBtn");
+      const brushFillRectBtn = document.getElementById("brushFillRectBtn");
+      const brushTargetSelect = document.getElementById("brushTargetSelect");
+      const brushPickColorBtn = document.getElementById("brushPickColorBtn");
+      const brushSizeRow = document.getElementById("brushSizeRow");
+      const brushRadiusSlider = document.getElementById("brushRadiusSlider");
+      const brushRadiusVal = document.getElementById("brushRadiusVal");
+      const roundedRectPanel = document.getElementById("roundedRectPanel");
+      const rrectFillModeRadios = document.querySelectorAll('input[name="rrectFillMode"]');
+      const rrectStrokeRow = document.getElementById("rrectStrokeRow");
+      const rrectStrokeSlider = document.getElementById("rrectStrokeSlider");
+      const rrectStrokeVal = document.getElementById("rrectStrokeVal");
+      const rrectRadiusSlider = document.getElementById("rrectRadiusSlider");
+      const rrectRadiusVal = document.getElementById("rrectRadiusVal");
+      const commitRRectBtn = document.getElementById("commitRRectBtn");
+      const cancelRRectBtn = document.getElementById("cancelRRectBtn");
+      const undoBrushBtn = document.getElementById("undoBrushBtn");
+      const clearBrushBtn = document.getElementById("clearBrushBtn");
+      const brushCountText = document.getElementById("brushCountText");
+      const paperSizeSelect = document.getElementById("paperSizeSelect");
+      const customPaperWrap = document.getElementById("customPaperWrap");
+      const paperWidthMm = document.getElementById("paperWidthMm");
+      const paperHeightMm = document.getElementById("paperHeightMm");
+      const autoFillCheckbox = document.getElementById("autoFillCheckbox");
+      const copyCountInput = document.getElementById("copyCountInput");
+      const gapMmInput = document.getElementById("gapMmInput");
+      const showCropMarksCheckbox = document.getElementById("showCropMarksCheckbox");
+      const exportPdfBtn = document.getElementById("exportPdfBtn");
+      const pdfStatusText = document.getElementById("pdfStatusText");
+      const svgMirrorCheckbox = document.getElementById("svgMirrorCheckbox");
+      const svgExcludeBlackCheckbox = document.getElementById("svgExcludeBlackCheckbox");
+      const svgIncludeTypesCheckbox = document.getElementById("svgIncludeTypesCheckbox");
+      const exportSvgBtn = document.getElementById("exportSvgBtn");
+      const svgStatusText = document.getElementById("svgStatusText");
+      const modeRadios = document.querySelectorAll('input[name="cleanseMode"]');
+      const presetBtns = document.querySelectorAll(".preset-btn");
+
+      // ハンドル番号と表示ラベル（左上→右上→右下→左下）
+      const HANDLE_LABELS = ["1:左上", "2:右上", "3:右下", "4:左下"];
+      const HANDLE_RADIUS = 9;
+      const HIT_RADIUS = 18;
+      const SLIDER_DEBOUNCE_MS = 150;
+      const MAX_FREEHAND_POINTS = 250;
+
+      // アプリケーション状態
+      let activeTab = "crop";
+      let loadedFile = null;
+      let loadedFilename = "";
+      let sourceImage = null;
+      let quadCanvasPts = [];
+      let draggingIndex = -1;
+      let sourceCanvasRect = null;
+      let canvasDrawRafId = 0;
+      let sourceDisplayCanvas = document.createElement("canvas");
+      let sourceDisplayCtx = sourceDisplayCanvas.getContext("2d");
+      let sourceDisplayValid = false;
+      let displayTransform = {
+        scale: 1,
+        offsetX: 0,
+        offsetY: 0,
+        drawW: 0,
+        drawH: 0,
+      };
+
+      // Phase 2・比較・ズーム状態
+      let currentSessionId = null;
+      let normalizedDataUrl = null;
+      let currentPreviewDataUrl = null;
+      let pickedRgbs = [null, null];
+      let activeEyedropperSlot = -1;
+      let isRegionMode = false;
+      let regionDragStart = null;
+      let regionImgRect = null;
+      let regionRafId = 0;
+      let pendingRegionRect = null;
+      let regionOverrides = [];
+      let isBrushMode = false;
+      let brushDrawMode = "freehand"; // "freehand" | "line" | "rounded_rect" | "fill_rect"
+      let brushStrokes = [];
+      let syncedBrushCount = 0;       // resultImg に反映済みの brushStrokes 件数
+      let activeBrushPoints = null;
+      let brushStartPoint = null;
+      let freehandShiftAxis = null;
+      let fillRectDragStart = null;
+      let activeFillRectNorm = null;  // 矩形塗りつぶしドラッグ中 [x0, y0, x1, y1]
+      let draftRoundedRect = null;    // 調整中の角丸枠 { x0, y0, x1, y1 }
+      let rrectDragState = null;      // { type: "new"|"move"|handleKey, startNx, startNy, origRect }
+      let isBrushColorPicking = false;
+      let lastBrushCursorClient = null;
+      let cachedBrushImgRect = null;
+      let cachedBrushBoxRect = null;
+      let lastBrushRingDiameter = "";
+      let brushOverlayRafId = 0;
+      let cleanseTimer = null;
+      let cleanseSeq = 0;
+      let cleanseAbortController = null;
+
+      let previewZoom = 1.0;
+      let previewPanX = 0;
+      let previewPanY = 0;
+      let isPanning = false;
+      let panStart = null;
+      let panRafId = 0;
+      let resultBoundsFitted = false;
+      let resizeRafId = 0;
+      let compareHoldActive = false;
+      let compareToggleActive = false;
+
+      // パーツ分割・合成モード状態
+      let savedParts = { types: [], dests: [] };
+      let selectedTypePartId = null;
+      let selectedDestPartId = null;
+      let composePreviewDataUrl = null;
+      let composeTimer = null;
+      let composeSeq = 0;
+      let composeAbortController = null;
+
+      // オフスクリーンCanvas（スポイト座標から元色RGBを正確に読み取るため）
+      const samplerCanvas = document.createElement("canvas");
+      const samplerCtx = samplerCanvas.getContext("2d", { willReadFrequently: true });
+      const samplerImage = new Image();
+      let samplerReady = false;
+      const pixelPickCanvas = document.createElement("canvas");
+      pixelPickCanvas.width = 1;
+      pixelPickCanvas.height = 1;
+      const pixelPickCtx = pixelPickCanvas.getContext("2d", { willReadFrequently: true });
+
+      function showError(msg) {
+        if (!msg) {
+          errorBanner.classList.remove("show");
+          errorBanner.textContent = "";
+          return;
+        }
+        errorBanner.textContent = msg;
+        errorBanner.classList.add("show");
+      }
+
+      function showWarning(msg) {
+        if (!msg) {
+          warningBanner.classList.remove("show");
+          warningBanner.textContent = "";
+          return;
+        }
+        warningBanner.textContent = msg;
+        warningBanner.classList.add("show");
+      }
+
+      function refreshBrushRectCache() {
+        cachedBrushImgRect = brushOverlayCanvas.getBoundingClientRect();
+        cachedBrushBoxRect = resultBox.getBoundingClientRect();
+      }
+
+      // 結果画像の自動フィットサイズを左ペイン表示領域から算出（タブ切替・リサイズ・初回表示時のみ実行）
+      function fitResultImageBounds(force = false) {
+        if (!force && resultBoundsFitted) return;
+        const rect = resultBox.getBoundingClientRect();
+        if (rect.width < 40 || rect.height < 40) return;
+        const maxW = `${Math.max(120, Math.floor(rect.width - 28))}px`;
+        const maxH = `${Math.max(120, Math.floor(rect.height - 28))}px`;
+        if (resultImg.style.maxWidth !== maxW) {
+          resultImg.style.maxWidth = maxW;
+        }
+        if (resultImg.style.maxHeight !== maxH) {
+          resultImg.style.maxHeight = maxH;
+        }
+        resultBoundsFitted = true;
+        refreshBrushRectCache();
+        requestAnimationFrame(() => {
+          syncBrushOverlaySize();
+          refreshBrushRectCache();
+        });
+      }
+
+      function applyPreviewTransform() {
+        resultZoomLayer.style.transform =
+          `translate(${previewPanX.toFixed(1)}px, ${previewPanY.toFixed(1)}px) scale(${previewZoom.toFixed(3)})`;
+        zoomValText.textContent = `${Math.round(previewZoom * 100)}%`;
+        const activeImgUrl = activeTab === "compose" ? composePreviewDataUrl : currentPreviewDataUrl;
+        const canPan =
+          previewZoom > 1.01 &&
+          activeTab !== "crop" &&
+          !isRegionMode &&
+          !isBrushMode &&
+          activeEyedropperSlot < 0 &&
+          Boolean(activeImgUrl);
+        resultBox.classList.toggle("pannable", canPan);
+        if (!canPan) {
+          resultBox.classList.remove("panning");
+        }
+        refreshBrushRectCache();
+        if (lastBrushCursorClient && isBrushMode && activeTab === "cleanse") {
+          updateBrushCursorRing(lastBrushCursorClient.x, lastBrushCursorClient.y);
+        }
+      }
+
+      function resetPreviewZoom() {
+        previewZoom = 1.0;
+        previewPanX = 0;
+        previewPanY = 0;
+        applyPreviewTransform();
+      }
+
+      // 元画像（Before）と処理後（After）の表示切替
+      function updateDisplayedPreviewImage() {
+        if (activeTab === "compose") {
+          compareBadge.classList.remove("show");
+          if (composePreviewDataUrl) {
+            resultImg.src = composePreviewDataUrl;
+            resultImgWrap.style.display = "inline-block";
+            resultPlaceholder.style.display = "none";
+          } else {
+            resultImgWrap.style.display = "none";
+            resultPlaceholder.textContent = "「4. 種別×行先 合成」で種別パーツと行先パーツを選択してください。";
+            resultPlaceholder.style.display = "inline-block";
+          }
+          return;
+        }
+
+        if (!currentPreviewDataUrl && !normalizedDataUrl) {
+          compareBadge.classList.remove("show");
+          resultImgWrap.style.display = "none";
+          resultPlaceholder.textContent = "「1. 切り出し・台形補正」タブで「補正」ボタンを押すとここに結果が表示されます。";
+          resultPlaceholder.style.display = "inline-block";
+          return;
+        }
+        resultImgWrap.style.display = "inline-block";
+        resultPlaceholder.style.display = "none";
+        if (activeEyedropperSlot >= 0 && normalizedDataUrl) {
+          resultImg.src = normalizedDataUrl;
+          compareBadge.classList.remove("show");
+          return;
+        }
+        if ((compareHoldActive || compareToggleActive) && normalizedDataUrl) {
+          resultImg.src = normalizedDataUrl;
+          compareBadge.classList.add("show");
+          return;
+        }
+        if (currentPreviewDataUrl) {
+          resultImg.src = currentPreviewDataUrl;
+        }
+        compareBadge.classList.remove("show");
+      }
+
+      // 上部タブ切替（左プレビューと右操作パネルを連動させる）
+      function setActiveTab(tabName) {
+        if (!["crop", "cleanse", "export", "compose"].includes(tabName)) return;
+        activeTab = tabName;
+
+        tabBtns.forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.tab === tabName);
+        });
+
+        const isCrop = tabName === "crop";
+        const isCleanse = tabName === "cleanse";
+        const isExport = tabName === "export";
+        const isCompose = tabName === "compose";
+
+        cropToolbar.style.display = isCrop ? "flex" : "none";
+        resultToolbar.style.display = isCrop ? "none" : "flex";
+        cropStage.style.display = isCrop ? "flex" : "none";
+        resultStage.style.display = isCrop ? "none" : "flex";
+        coordsBar.style.display = isCrop ? "block" : "none";
+        metaGrid.style.display = isCrop ? "none" : "grid";
+
+        tabPanelCrop.style.display = isCrop ? "flex" : "none";
+        tabPanelCleanse.style.display = isCleanse ? "flex" : "none";
+        tabPanelExport.style.display = isExport ? "flex" : "none";
+        tabPanelCompose.style.display = isCompose ? "flex" : "none";
+
+        if (!isCleanse) {
+          setEyedropperSlot(-1);
+          setRegionMode(false);
+          setBrushMode(false);
+        }
+
+        if (isCompose) {
+          compareHoldBtn.disabled = true;
+          compareToggleBtn.disabled = true;
+          previewModeHint.textContent = "種別×行先 合成プレビュー（ホイール拡大可）";
+          loadPartsList();
+        } else {
+          compareHoldBtn.disabled = !normalizedDataUrl;
+          compareToggleBtn.disabled = !normalizedDataUrl;
+          previewModeHint.textContent = "ホイール拡大・拡大時ドラッグ移動可";
+        }
+
+        updateDisplayedPreviewImage();
+
+        if (isCrop) {
+          requestAnimationFrame(resizeCanvasToContainer);
+        } else {
+          requestAnimationFrame(() => {
+            fitResultImageBounds(true);
+            applyPreviewTransform();
+          });
+        }
+      }
+
+      tabBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          setActiveTab(btn.dataset.tab);
+        });
+      });
+
+      // ズーム＆パン操作
+      function zoomByFactor(factor) {
+        const next = Math.max(0.5, Math.min(8.0, previewZoom * factor));
+        previewZoom = next;
+        if (previewZoom <= 1.0) {
+          previewPanX = 0;
+          previewPanY = 0;
+        }
+        applyPreviewTransform();
+      }
+
+      zoomInBtn.addEventListener("click", () => zoomByFactor(1.25));
+      zoomOutBtn.addEventListener("click", () => zoomByFactor(1 / 1.25));
+      zoomResetBtn.addEventListener("click", resetPreviewZoom);
+
+      resultBox.addEventListener(
+        "wheel",
+        (ev) => {
+          const activeImgUrl = activeTab === "compose" ? composePreviewDataUrl : currentPreviewDataUrl;
+          if (activeTab === "crop" || !activeImgUrl) return;
+          ev.preventDefault();
+          const factor = ev.deltaY < 0 ? 1.15 : 1 / 1.15;
+          zoomByFactor(factor);
+        },
+        { passive: false }
+      );
+
+      resultBox.addEventListener("dblclick", () => {
+        if (activeTab === "crop" || isRegionMode || isBrushMode || activeEyedropperSlot >= 0) return;
+        resetPreviewZoom();
+      });
+
+      resultBox.addEventListener("pointerdown", (ev) => {
+        if (
+          activeTab === "crop" ||
+          previewZoom <= 1.01 ||
+          isRegionMode ||
+          isBrushMode ||
+          activeEyedropperSlot >= 0 ||
+          ev.button !== 0
+        ) {
+          return;
+        }
+        ev.preventDefault();
+        isPanning = true;
+        panStart = {
+          clientX: ev.clientX,
+          clientY: ev.clientY,
+          panX: previewPanX,
+          panY: previewPanY,
+        };
+        resultBox.classList.add("panning");
+        resultBox.setPointerCapture(ev.pointerId);
+      });
+
+      resultBox.addEventListener("pointermove", (ev) => {
+        if (!isPanning || !panStart) return;
+        previewPanX = panStart.panX + (ev.clientX - panStart.clientX);
+        previewPanY = panStart.panY + (ev.clientY - panStart.clientY);
+        if (!panRafId) {
+          panRafId = requestAnimationFrame(() => {
+            panRafId = 0;
+            applyPreviewTransform();
+          });
+        }
+      });
+
+      function endPan(ev) {
+        if (!isPanning) return;
+        isPanning = false;
+        panStart = null;
+        if (panRafId) {
+          cancelAnimationFrame(panRafId);
+          panRafId = 0;
+          applyPreviewTransform();
+        }
+        resultBox.classList.remove("panning");
+        try {
+          resultBox.releasePointerCapture(ev.pointerId);
+        } catch (_) {}
+      }
+      resultBox.addEventListener("pointerup", endPan);
+      resultBox.addEventListener("pointercancel", endPan);
+
+      // Before/After 比較（長押し＆トグル切替）
+      compareHoldBtn.addEventListener("pointerdown", (ev) => {
+        if (!normalizedDataUrl || compareHoldBtn.disabled) return;
+        ev.preventDefault();
+        compareHoldActive = true;
+        compareHoldBtn.classList.add("active-toggle");
+        updateDisplayedPreviewImage();
+      });
+      function endCompareHold() {
+        if (!compareHoldActive) return;
+        compareHoldActive = false;
+        compareHoldBtn.classList.remove("active-toggle");
+        updateDisplayedPreviewImage();
+      }
+      compareHoldBtn.addEventListener("pointerup", endCompareHold);
+      compareHoldBtn.addEventListener("pointerleave", endCompareHold);
+      compareHoldBtn.addEventListener("pointercancel", endCompareHold);
+
+      compareToggleBtn.addEventListener("click", () => {
+        if (!normalizedDataUrl || compareToggleBtn.disabled) return;
+        compareToggleActive = !compareToggleActive;
+        compareToggleBtn.classList.toggle("active-toggle", compareToggleActive);
+        updateDisplayedPreviewImage();
+      });
+
+      // Canvasサイズを左ペインの表示領域に合わせて更新し、描画倍率を再計算する
+      function resizeCanvasToContainer() {
+        const rect = canvasWrap.getBoundingClientRect();
+        // 非表示タブ中は 0x0 になるため、表示復帰後に再計算する
+        if (rect.width < 50 || rect.height < 50) return;
+
+        const targetW = Math.max(320, Math.floor(rect.width - 8));
+        const targetH = Math.max(240, Math.floor(rect.height - 8));
+
+        let prevRealPts = null;
+        if (sourceImage && quadCanvasPts.length === 4) {
+          prevRealPts = getRealImagePoints();
+        }
+
+        const sizeChanged = canvas.width !== targetW || canvas.height !== targetH;
+        if (sizeChanged) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+        sourceCanvasRect = null;
+
+        if (sourceImage && (sizeChanged || !sourceDisplayValid)) {
+          updateDisplayTransform();
+          if (prevRealPts) {
+            quadCanvasPts = prevRealPts.map(([rx, ry]) => realToCanvas(rx, ry));
+          } else {
+            resetQuadPoints();
+          }
+        }
+        drawCanvas();
+      }
+
+      // 元画像をCanvas内にアスペクト比維持で収めるための変換係数を算出
+      function updateDisplayTransform() {
+        if (!sourceImage) return;
+        const pad = 20;
+        const availW = Math.max(100, canvas.width - pad * 2);
+        const availH = Math.max(100, canvas.height - pad * 2);
+        const scale = Math.min(availW / sourceImage.naturalWidth, availH / sourceImage.naturalHeight);
+        const drawW = sourceImage.naturalWidth * scale;
+        const drawH = sourceImage.naturalHeight * scale;
+        const offsetX = (canvas.width - drawW) * 0.5;
+        const offsetY = (canvas.height - drawH) * 0.5;
+        displayTransform = { scale, offsetX, offsetY, drawW, drawH };
+
+        const cw = Math.max(1, Math.round(drawW));
+        const ch = Math.max(1, Math.round(drawH));
+        if (sourceDisplayCanvas.width !== cw || sourceDisplayCanvas.height !== ch) {
+          sourceDisplayCanvas.width = cw;
+          sourceDisplayCanvas.height = ch;
+        }
+        sourceDisplayCtx.clearRect(0, 0, cw, ch);
+        sourceDisplayCtx.drawImage(sourceImage, 0, 0, cw, ch);
+        sourceDisplayValid = true;
+      }
+
+      // Canvas座標 -> 元画像の実ピクセル座標（重要: 表示縮小率を割り戻す）
+      function canvasToReal(cx, cy) {
+        const { scale, offsetX, offsetY } = displayTransform;
+        const rx = (cx - offsetX) / scale;
+        const ry = (cy - offsetY) / scale;
+        return [
+          Math.max(0, Math.min(sourceImage.naturalWidth, rx)),
+          Math.max(0, Math.min(sourceImage.naturalHeight, ry)),
+        ];
+      }
+
+      // 元画像の実ピクセル座標 -> Canvas座標
+      function realToCanvas(rx, ry) {
+        const { scale, offsetX, offsetY } = displayTransform;
+        return {
+          x: offsetX + rx * scale,
+          y: offsetY + ry * scale,
+        };
+      }
+
+      function getRealImagePoints() {
+        return quadCanvasPts.map((pt) => {
+          const [rx, ry] = canvasToReal(pt.x, pt.y);
+          return [Math.round(rx * 100) / 100, Math.round(ry * 100) / 100];
+        });
+      }
+
+      // 初期の4隅を画像表示領域の内側15%に配置
+      function resetQuadPoints() {
+        if (!sourceImage) return;
+        const { offsetX, offsetY, drawW, drawH } = displayTransform;
+        const mx = drawW * 0.15;
+        const my = drawH * 0.15;
+        quadCanvasPts = [
+          { x: offsetX + mx, y: offsetY + my },
+          { x: offsetX + drawW - mx, y: offsetY + my },
+          { x: offsetX + drawW - mx, y: offsetY + drawH - my },
+          { x: offsetX + mx, y: offsetY + drawH - my },
+        ];
+        drawCanvas();
+      }
+
+      function scheduleCanvasDraw() {
+        if (canvasDrawRafId) return;
+        canvasDrawRafId = requestAnimationFrame(() => {
+          canvasDrawRafId = 0;
+          drawCanvas();
+        });
+      }
+
+      // Canvas全体の再描画（元画像、選択枠、ハンドル、ドラッグ中の拡大ルーペ）
+      function drawCanvas() {
+        if (canvasDrawRafId) {
+          cancelAnimationFrame(canvasDrawRafId);
+          canvasDrawRafId = 0;
+        }
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (!sourceImage) {
+          coordsBar.textContent = "元画像実ピクセル座標: 未読み込み";
+          return;
+        }
+
+        const { offsetX, offsetY, drawW, drawH } = displayTransform;
+        if (sourceDisplayValid) {
+          ctx.drawImage(sourceDisplayCanvas, offsetX, offsetY, drawW, drawH);
+        } else {
+          ctx.drawImage(sourceImage, offsetX, offsetY, drawW, drawH);
+        }
+
+        if (quadCanvasPts.length === 4) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(quadCanvasPts[0].x, quadCanvasPts[0].y);
+          for (let i = 1; i < 4; i++) {
+            ctx.lineTo(quadCanvasPts[i].x, quadCanvasPts[i].y);
+          }
+          ctx.closePath();
+          ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = "#38bdf8";
+          ctx.stroke();
+          ctx.restore();
+
+          quadCanvasPts.forEach((pt, idx) => {
+            const active = idx === draggingIndex;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, active ? HANDLE_RADIUS + 2 : HANDLE_RADIUS, 0, Math.PI * 2);
+            ctx.fillStyle = active ? "#f59e0b" : "#0284c7";
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = "#ffffff";
+            ctx.stroke();
+
+            ctx.font = "bold 12px Segoe UI, sans-serif";
+            const label = HANDLE_LABELS[idx];
+            const tx = pt.x + 12;
+            const ty = pt.y - 10;
+            const metrics = ctx.measureText(label);
+            ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+            ctx.fillRect(tx - 3, ty - 12, metrics.width + 6, 16);
+            ctx.fillStyle = "#f8fafc";
+            ctx.fillText(label, tx, ty);
+            ctx.restore();
+          });
+
+          const realPts = getRealImagePoints();
+          coordsBar.textContent =
+            "元画像実ピクセル座標: " +
+            realPts.map((p, i) => `${HANDLE_LABELS[i]}(${Math.round(p[0])}, ${Math.round(p[1])})`).join(" / ");
+        }
+
+        if (draggingIndex >= 0 && draggingIndex < 4) {
+          drawMagnifier(quadCanvasPts[draggingIndex]);
+        }
+      }
+
+      // 拡大ルーペ描画（元画像の高解像度データから直接サンプリング）
+      function drawMagnifier(canvasPt) {
+        const loupeSize = 132;
+        const zoom = 2.5;
+        const [rx, ry] = canvasToReal(canvasPt.x, canvasPt.y);
+
+        const pad = 12;
+        const lx = canvasPt.x < canvas.width * 0.5 ? canvas.width - loupeSize - pad : pad;
+        const ly = pad;
+
+        ctx.save();
+        ctx.fillStyle = "#020617";
+        ctx.fillRect(lx, ly, loupeSize, loupeSize);
+
+        const sampleHalfW = (loupeSize * 0.5) / (displayTransform.scale * zoom);
+        const sampleHalfH = (loupeSize * 0.5) / (displayTransform.scale * zoom);
+
+        ctx.beginPath();
+        ctx.rect(lx, ly, loupeSize, loupeSize);
+        ctx.clip();
+
+        ctx.drawImage(
+          sourceImage,
+          rx - sampleHalfW,
+          ry - sampleHalfH,
+          sampleHalfW * 2,
+          sampleHalfH * 2,
+          lx,
+          ly,
+          loupeSize,
+          loupeSize
+        );
+
+        const cx = lx + loupeSize * 0.5;
+        const cy = ly + loupeSize * 0.5;
+        ctx.strokeStyle = "rgba(245, 158, 11, 0.9)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - 16, cy);
+        ctx.lineTo(cx + 16, cy);
+        ctx.moveTo(cx, cy - 16);
+        ctx.lineTo(cx, cy + 16);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.save();
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(lx, ly, loupeSize, loupeSize);
+        ctx.restore();
+      }
+
+      // 読み込んだ File/Blob を Canvas に反映する
+      function loadImageBlob(blob, filename) {
+        showError("");
+        showWarning("");
+
+        const lower = (filename || "").toLowerCase();
+        if (!lower.endsWith(".png") && !lower.endsWith(".jpg") && !lower.endsWith(".jpeg")) {
+          showError("未対応のファイル形式です。PNGまたはJPG画像を選択してください。");
+          return;
+        }
+
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          loadedFile = blob;
+          loadedFilename = filename;
+          sourceImage = img;
+          sourceDisplayValid = false;
+          canvasPlaceholder.style.display = "none";
+          resetQuadBtn.disabled = false;
+          warpBtn.disabled = false;
+          metaSource.textContent = `${img.naturalWidth} × ${img.naturalHeight} px`;
+
+          setActiveTab("crop");
+          requestAnimationFrame(() => {
+            resizeCanvasToContainer();
+            resetQuadPoints();
+          });
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          showError("画像ファイルを読み込めませんでした。ファイルが破損していないか確認してください。");
+        };
+        img.src = url;
+      }
+
+      function getCanvasPointFromEvent(ev) {
+        const rect = sourceCanvasRect || canvas.getBoundingClientRect();
+        const scaleX = canvas.width / Math.max(1, rect.width);
+        const scaleY = canvas.height / Math.max(1, rect.height);
+        return {
+          x: (ev.clientX - rect.left) * scaleX,
+          y: (ev.clientY - rect.top) * scaleY,
+        };
+      }
+
+      function clampToImageRect(pt) {
+        const { offsetX, offsetY, drawW, drawH } = displayTransform;
+        return {
+          x: Math.max(offsetX, Math.min(offsetX + drawW, pt.x)),
+          y: Math.max(offsetY, Math.min(offsetY + drawH, pt.y)),
+        };
+      }
+
+      canvas.addEventListener("pointerdown", (ev) => {
+        if (!sourceImage || quadCanvasPts.length !== 4) return;
+        sourceCanvasRect = canvas.getBoundingClientRect();
+        const pos = getCanvasPointFromEvent(ev);
+        let bestIdx = -1;
+        let bestDist = HIT_RADIUS;
+        quadCanvasPts.forEach((pt, idx) => {
+          const d = Math.hypot(pt.x - pos.x, pt.y - pos.y);
+          if (d <= bestDist) {
+            bestDist = d;
+            bestIdx = idx;
+          }
+        });
+        if (bestIdx >= 0) {
+          draggingIndex = bestIdx;
+          canvas.setPointerCapture(ev.pointerId);
+          drawCanvas();
+        } else {
+          sourceCanvasRect = null;
+        }
+      });
+
+      canvas.addEventListener("pointermove", (ev) => {
+        if (draggingIndex < 0) return;
+        const pos = clampToImageRect(getCanvasPointFromEvent(ev));
+        quadCanvasPts[draggingIndex] = pos;
+        scheduleCanvasDraw();
+      });
+
+      function endDrag(ev) {
+        if (draggingIndex >= 0) {
+          draggingIndex = -1;
+          sourceCanvasRect = null;
+          try {
+            canvas.releasePointerCapture(ev.pointerId);
+          } catch (_) {}
+          drawCanvas();
+        }
+      }
+      canvas.addEventListener("pointerup", endDrag);
+      canvas.addEventListener("pointercancel", endDrag);
+
+      fileInput.addEventListener("change", (ev) => {
+        const file = ev.target.files && ev.target.files[0];
+        if (file) {
+          localImageSelect.value = "";
+          loadImageBlob(file, file.name);
+        }
+      });
+
+      canvasWrap.addEventListener("dragover", (ev) => {
+        ev.preventDefault();
+        canvasWrap.classList.add("dragover");
+      });
+      canvasWrap.addEventListener("dragleave", () => {
+        canvasWrap.classList.remove("dragover");
+      });
+      canvasWrap.addEventListener("drop", (ev) => {
+        ev.preventDefault();
+        canvasWrap.classList.remove("dragover");
+        const file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+        if (file) {
+          localImageSelect.value = "";
+          loadImageBlob(file, file.name);
+        }
+      });
+
+      // クリップボード画像をPNG/JPGとして読み込む（BMP/WebP等はPNGへ変換して対応）
+      function handleClipboardBlob(blob) {
+        if (!blob) return;
+        const mime = (blob.type || "").toLowerCase();
+        if (mime === "image/jpeg" || mime === "image/jpg") {
+          localImageSelect.value = "";
+          loadImageBlob(blob, "clipboard.jpg");
+          return;
+        }
+        if (mime === "image/png" || mime === "") {
+          localImageSelect.value = "";
+          loadImageBlob(blob, "clipboard.png");
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const off = document.createElement("canvas");
+          off.width = img.naturalWidth;
+          off.height = img.naturalHeight;
+          const offCtx = off.getContext("2d");
+          offCtx.drawImage(img, 0, 0);
+          off.toBlob((pngBlob) => {
+            off.width = 0;
+            off.height = 0;
+            if (pngBlob) {
+              localImageSelect.value = "";
+              loadImageBlob(pngBlob, "clipboard.png");
+            } else {
+              showError("クリップボード画像のPNG変換に失敗しました。");
+            }
+          }, "image/png");
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          showError("クリップボードの画像を読み込めませんでした。");
+        };
+        img.src = url;
+      }
+
+      window.addEventListener("paste", (ev) => {
+        const items = ev.clipboardData && ev.clipboardData.items;
+        if (!items) return;
+        for (const item of items) {
+          if (item.type && item.type.startsWith("image/")) {
+            const blob = item.getAsFile();
+            if (blob) {
+              ev.preventDefault();
+              handleClipboardBlob(blob);
+              return;
+            }
+          }
+        }
+      });
+
+      pasteClipboardBtn.addEventListener("click", async () => {
+        showError("");
+        if (!navigator.clipboard || !navigator.clipboard.read) {
+          showError("このブラウザ環境ではボタンからの読み取りに非対応です。画像をコピーして Ctrl + V を押してください。");
+          return;
+        }
+        try {
+          const clipItems = await navigator.clipboard.read();
+          for (const clipItem of clipItems) {
+            const imgType = clipItem.types.find((t) => t.startsWith("image/"));
+            if (imgType) {
+              const blob = await clipItem.getType(imgType);
+              handleClipboardBlob(blob);
+              return;
+            }
+          }
+          showError("クリップボードに画像が見つかりません。画像をコピーしてから Ctrl + V でも貼り付けできます。");
+        } catch (err) {
+          showError("クリップボードの読み取りが許可されませんでした。ページ上で Ctrl + V を押して貼り付けてください。");
+        }
+      });
+
+      async function refreshLocalImages() {
+        try {
+          const res = await fetch("/api/local-images");
+          if (!res.ok) return;
+          const data = await res.json();
+          const images = Array.isArray(data.images) ? data.images : [];
+          localImageSelect.innerHTML = "";
+          const defaultOpt = document.createElement("option");
+          defaultOpt.value = "";
+          defaultOpt.textContent = images.length
+            ? "-- フォルダ内の画像を選択 --"
+            : "-- フォルダ内画像なし --";
+          localImageSelect.appendChild(defaultOpt);
+          images.forEach((name) => {
+            const opt = document.createElement("option");
+            opt.value = name;
+            opt.textContent = name;
+            localImageSelect.appendChild(opt);
+          });
+        } catch (_) {}
+      }
+
+      localImageSelect.addEventListener("change", async () => {
+        const name = localImageSelect.value;
+        if (!name) return;
+        try {
+          const res = await fetch(`/api/local-images/${encodeURIComponent(name)}`);
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            showError(err.detail || "フォルダ内画像の読み込みに失敗しました。");
+            return;
+          }
+          const blob = await res.blob();
+          loadImageBlob(blob, name);
+        } catch (err) {
+          showError(`フォルダ内画像の取得中にエラーが発生しました: ${err.message}`);
+        }
+      });
+
+      resetQuadBtn.addEventListener("click", () => {
+        showError("");
+        resetQuadPoints();
+      });
+
+      function updateSamplerBuffer(dataUrl) {
+        samplerReady = false;
+        if (!dataUrl) return;
+        samplerImage.onload = () => {
+          samplerCanvas.width = samplerImage.naturalWidth;
+          samplerCanvas.height = samplerImage.naturalHeight;
+          samplerCtx.clearRect(0, 0, samplerCanvas.width, samplerCanvas.height);
+          samplerCtx.drawImage(samplerImage, 0, 0);
+          samplerReady = true;
+        };
+        samplerImage.src = dataUrl;
+      }
+
+      function getSelectedMode() {
+        for (const r of modeRadios) {
+          if (r.checked) return r.value;
+        }
+        return "recolor";
+      }
+
+      function updateRegionButtonsUI() {
+        const count = regionOverrides.length;
+        regionCountText.textContent = `適用: ${count}件`;
+        undoRegionBtn.disabled = count === 0;
+        clearRegionsBtn.disabled = count === 0;
+      }
+
+      function updateBrushButtonsUI() {
+        const count = brushStrokes.length;
+        brushCountText.textContent = `描画: ${count}画`;
+        undoBrushBtn.disabled = count === 0;
+        clearBrushBtn.disabled = count === 0;
+      }
+
+      function syncBrushOverlaySize() {
+        const w = resultImg.clientWidth;
+        const h = resultImg.clientHeight;
+        if (w > 0 && h > 0 && (brushOverlayCanvas.width !== w || brushOverlayCanvas.height !== h)) {
+          brushOverlayCanvas.width = w;
+          brushOverlayCanvas.height = h;
+          renderPendingAndDraftOverlay();
+        }
+      }
+
+      resultImg.addEventListener("load", () => {
+        syncBrushOverlaySize();
+        refreshBrushRectCache();
+      });
+
+      function clearBrushOverlay() {
+        brushCtx.clearRect(0, 0, brushOverlayCanvas.width, brushOverlayCanvas.height);
+      }
+
+      function getRRectFilled() {
+        for (const r of rrectFillModeRadios) {
+          if (r.checked) return r.value === "fill";
+        }
+        return false;
+      }
+
+      function updateRoundedRectPanelControls() {
+        const isRRect = brushDrawMode === "rounded_rect";
+        roundedRectPanel.style.display = isRRect ? "flex" : "none";
+        brushSizeRow.style.display = (brushDrawMode === "freehand" || brushDrawMode === "line") ? "flex" : "none";
+        rrectStrokeRow.style.display = getRRectFilled() ? "none" : "flex";
+        const hasDraft = Boolean(draftRoundedRect);
+        commitRRectBtn.disabled = !hasDraft;
+        cancelRRectBtn.disabled = !hasDraft;
+      }
+
+      function updateBrushModeHint() {
+        if (!isBrushMode) return;
+        if (isBrushColorPicking) {
+          previewModeHint.textContent = "スポイト中: 画像をクリックして描画色を設定";
+        } else if (brushDrawMode === "line") {
+          previewModeHint.textContent = "直線モード: ドラッグで直線 / クリックで点（Shiftで0°/45°/90°）";
+        } else if (brushDrawMode === "rounded_rect") {
+          previewModeHint.textContent = draftRoundedRect
+            ? "角丸枠調整中: ハンドルでサイズ変更し「確定 (Enter)」"
+            : "角丸枠ツール: ドラッグで枠を配置→サイズ・太さ・角丸を調整";
+        } else if (brushDrawMode === "fill_rect") {
+          previewModeHint.textContent = "矩形塗潰ツール: ドラッグした四角形を選択色で一括塗りつぶし";
+        } else {
+          previewModeHint.textContent = "フリーハンド: クリックで点 / ドラッグで描画（Shiftで縦横ロック）";
+        }
+      }
+
+      function setBrushDrawMode(mode) {
+        if (!["freehand", "line", "rounded_rect", "fill_rect"].includes(mode)) {
+          mode = "freehand";
+        }
+        brushDrawMode = mode;
+        isBrushColorPicking = false;
+        brushPickColorBtn.classList.remove("active-toggle");
+        brushFreehandBtn.classList.toggle("active-toggle", mode === "freehand");
+        brushLineBtn.classList.toggle("active-toggle", mode === "line");
+        brushRRectBtn.classList.toggle("active-toggle", mode === "rounded_rect");
+        brushFillRectBtn.classList.toggle("active-toggle", mode === "fill_rect");
+
+        const usesShapeCursor = mode === "rounded_rect" || mode === "fill_rect";
+        brushOverlayCanvas.classList.toggle("shape-cursor", usesShapeCursor);
+        if (usesShapeCursor) {
+          hideBrushCursorRing();
+        }
+        updateRoundedRectPanelControls();
+        updateBrushModeHint();
+        renderPendingAndDraftOverlay();
+      }
+
+      function hideBrushCursorRing() {
+        brushCursorRing.style.display = "none";
+      }
+
+      // 現在の表示倍率・スライダー太さに合わせた実寸の円形カーソルを表示する
+      function updateBrushCursorRing(clientX, clientY) {
+        if (
+          !isBrushMode ||
+          activeTab !== "cleanse" ||
+          !currentSessionId ||
+          isBrushColorPicking ||
+          brushDrawMode === "rounded_rect" ||
+          brushDrawMode === "fill_rect"
+        ) {
+          hideBrushCursorRing();
+          return;
+        }
+        if (
+          !cachedBrushImgRect ||
+          cachedBrushImgRect.width <= 0 ||
+          !cachedBrushBoxRect ||
+          cachedBrushBoxRect.width <= 0
+        ) {
+          refreshBrushRectCache();
+        }
+        const imgRect = cachedBrushImgRect;
+        const boxRect = cachedBrushBoxRect;
+        if (!imgRect || !boxRect || imgRect.width <= 0 || imgRect.height <= 0 || boxRect.width <= 0 || boxRect.height <= 0) {
+          hideBrushCursorRing();
+          return;
+        }
+        lastBrushCursorClient = { x: clientX, y: clientY };
+        const rScreen = Math.max(
+          1.5,
+          Number(brushRadiusSlider.value) * (Math.max(imgRect.width, imgRect.height) / 1000.0)
+        );
+        const diameter = Math.max(4, rScreen * 2);
+        const diameterStr = `${diameter.toFixed(1)}px`;
+        if (diameterStr !== lastBrushRingDiameter) {
+          brushCursorRing.style.width = diameterStr;
+          brushCursorRing.style.height = diameterStr;
+          lastBrushRingDiameter = diameterStr;
+        }
+        const tx = (clientX - boxRect.left).toFixed(1);
+        const ty = (clientY - boxRect.top).toFixed(1);
+        brushCursorRing.style.transform = `translate3d(${tx}px, ${ty}px, 0) translate(-50%, -50%)`;
+        brushCursorRing.classList.toggle("erase", brushTargetSelect.value === "erase");
+        brushCursorRing.style.display = "block";
+      }
+
+      function setBrushMode(active) {
+        isBrushMode = Boolean(active) && Boolean(currentSessionId);
+        if (isBrushMode) {
+          activeEyedropperSlot = -1;
+          typeSlotsUI.forEach((ui) => ui.eyedropperBtn.classList.remove("active-toggle"));
+          resultImg.classList.remove("eyedropper-active");
+          setRegionMode(false);
+          // 比較表示中だと描画結果が見えないため通常表示へ戻す
+          if (compareHoldActive || compareToggleActive) {
+            compareHoldActive = false;
+            compareToggleActive = false;
+            compareHoldBtn.classList.remove("active-toggle");
+            compareToggleBtn.classList.remove("active-toggle");
+          }
+          updateDisplayedPreviewImage();
+          syncBrushOverlaySize();
+          updateRoundedRectPanelControls();
+          updateBrushModeHint();
+          renderPendingAndDraftOverlay();
+        } else {
+          activeBrushPoints = null;
+          brushStartPoint = null;
+          freehandShiftAxis = null;
+          fillRectDragStart = null;
+          activeFillRectNorm = null;
+          rrectDragState = null;
+          isBrushColorPicking = false;
+          brushPickColorBtn.classList.remove("active-toggle");
+          lastBrushCursorClient = null;
+          hideBrushCursorRing();
+          renderPendingAndDraftOverlay();
+          if (!isRegionMode && activeEyedropperSlot < 0) {
+            previewModeHint.textContent = "ホイール拡大・拡大時ドラッグ移動可";
+          }
+        }
+        brushModeBtn.classList.toggle("active-toggle", isBrushMode);
+        brushOverlayCanvas.classList.toggle("active", isBrushMode);
+        brushOverlayCanvas.classList.toggle(
+          "shape-cursor",
+          isBrushColorPicking || brushDrawMode === "rounded_rect" || brushDrawMode === "fill_rect"
+        );
+        applyPreviewTransform();
+      }
+
+      function setRegionMode(active) {
+        isRegionMode = Boolean(active) && Boolean(currentSessionId);
+        if (isRegionMode) {
+          activeEyedropperSlot = -1;
+          typeSlotsUI.forEach((ui) => ui.eyedropperBtn.classList.remove("active-toggle"));
+          resultImg.classList.remove("eyedropper-active");
+          isBrushMode = false;
+          brushModeBtn.classList.remove("active-toggle");
+          brushOverlayCanvas.classList.remove("active");
+          lastBrushCursorClient = null;
+          hideBrushCursorRing();
+          clearBrushOverlay();
+          updateDisplayedPreviewImage();
+          previewModeHint.textContent = "区域選択中: 色を変えたい範囲をドラッグ";
+        } else {
+          regionDragStart = null;
+          regionSelectBox.style.display = "none";
+          if (!isBrushMode && activeEyedropperSlot < 0) {
+            previewModeHint.textContent = "ホイール拡大・拡大時ドラッグ移動可";
+          }
+        }
+        regionModeBtn.classList.toggle("active-toggle", isRegionMode);
+        resultImg.classList.toggle("region-active", isRegionMode);
+        applyPreviewTransform();
+      }
+
+      function setEyedropperSlot(slotIdx) {
+        activeEyedropperSlot = currentSessionId && (slotIdx === 0 || slotIdx === 1) ? slotIdx : -1;
+        if (activeEyedropperSlot >= 0) {
+          setRegionMode(false);
+          setBrushMode(false);
+        }
+        typeSlotsUI.forEach((ui, idx) => {
+          ui.eyedropperBtn.classList.toggle("active-toggle", idx === activeEyedropperSlot);
+        });
+        const isActive = activeEyedropperSlot >= 0;
+        resultImg.classList.toggle("eyedropper-active", isActive);
+
+        if (isActive && normalizedDataUrl) {
+          updateDisplayedPreviewImage();
+          previewModeHint.textContent = `種別色 ${activeEyedropperSlot + 1} を選択中: 元画像上をクリック`;
+        } else if (!isRegionMode && !isBrushMode) {
+          updateDisplayedPreviewImage();
+          previewModeHint.textContent = "ホイール拡大・拡大時ドラッグ移動可";
+        }
+        applyPreviewTransform();
+      }
+
+      function updatePickedSwatchUI() {
+        typeSlotsUI.forEach((ui, idx) => {
+          const rgb = pickedRgbs[idx];
+          if (rgb) {
+            const [r, g, b] = rgb;
+            ui.swatch.style.backgroundColor = `rgb(${r}, ${g}, ${b})`;
+            ui.rgbText.textContent = `RGB(${r}, ${g}, ${b})`;
+            ui.clearBtn.disabled = false;
+          } else {
+            ui.swatch.style.backgroundColor = "transparent";
+            ui.rgbText.textContent = idx === 1 ? "未指定（2色目用）" : "未指定";
+            ui.clearBtn.disabled = true;
+          }
+        });
+      }
+
+      function getSelectedRenderMode() {
+        for (const r of renderModeRadios) {
+          if (r.checked) return r.value;
+        }
+        return "contour";
+      }
+
+      function updateRoundPenPanelUI() {
+        const isRoundPen = getSelectedRenderMode() === "round_pen";
+        roundPenPanel.style.display = isRoundPen ? "flex" : "none";
+      }
+
+      // クレンジング設定オブジェクトを組み立て（プレビュー・PDF/SVG出力で共通利用）
+      function buildCleansePayload() {
+        return {
+          session_id: currentSessionId,
+          mode: getSelectedMode(),
+          bw_threshold: Number(bwThresholdSlider.value),
+          color_distance_threshold: Number(colorDistSlider.value),
+          denoise_strength: Number(denoiseSlider.value),
+          edge_smooth: Number(edgeSmoothSlider.value),
+          black_hex: blackHexInput.value,
+          white_hex: whiteHexInput.value,
+          type_hex: typeSlotsUI[0].hexInput.value,
+          picked_rgb: pickedRgbs[0],
+          type_colors: typeSlotsUI.map((ui, idx) => ({
+            picked_rgb: pickedRgbs[idx],
+            target_hex: ui.hexInput.value,
+          })),
+          unify_type_components: unifyTypeCheckbox.checked,
+          region_overrides: regionOverrides,
+          edge_trim_px: Number(edgeTrimSlider.value),
+          white_edge_adjust: Number(whiteAdjustSlider.value),
+          type1_edge_adjust: Number(type1AdjustSlider.value),
+          type2_edge_adjust: Number(type2AdjustSlider.value),
+          vector_smooth: vectorSmoothCheckbox.checked,
+          straight_split: straightSplitCheckbox.checked,
+          split_x_ratio: Number(splitXSlider.value) >= 5 ? Number(splitXSlider.value) / 100.0 : null,
+          redraw_rounded_box: redrawRoundedBoxCheckbox.checked,
+          render_mode: getSelectedRenderMode(),
+          round_pen_k: Number(roundPenKSlider.value),
+          round_pen_close: Number(roundPenCloseSlider.value),
+          white_detect_mode: whiteDetectModeSelect.value,
+          white_max_saturation: Number(whiteMaxSatSlider.value),
+          brush_strokes: brushStrokes,
+        };
+      }
+
+      // クレンジングAPIを呼び出してプレビュー画像を更新する
+      async function runCleansePreview() {
+        if (!currentSessionId) return;
+        clearTimeout(cleanseTimer);
+        if (cleanseAbortController) {
+          cleanseAbortController.abort();
+        }
+        const controller = new AbortController();
+        cleanseAbortController = controller;
+        const mySeq = ++cleanseSeq;
+        const sentBrushCount = brushStrokes.length;
+
+        try {
+          const res = await fetch("/api/cleanse", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(buildCleansePayload()),
+            signal: controller.signal,
+          });
+          const data = await res.json().catch(() => ({}));
+          if (mySeq !== cleanseSeq) return;
+
+          if (!res.ok) {
+            showError(data.detail || "色クレンジング処理に失敗しました。");
+            return;
+          }
+
+          showError("");
+          currentPreviewDataUrl = data.image_data_url;
+          resultImgWrap.style.display = "inline-block";
+          resultPlaceholder.style.display = "none";
+          updateDisplayedPreviewImage();
+          fitResultImageBounds();
+
+          // 新しいPNGのデコード完了後にのみ、送信済み分のオーバーレイを消去する（通信中の追加描画は保持）
+          if (activeEyedropperSlot < 0 && !compareHoldActive && !compareToggleActive && activeTab !== "compose") {
+            const dec = resultImg.decode ? resultImg.decode().catch(() => {}) : Promise.resolve();
+            dec.then(() => {
+              if (mySeq === cleanseSeq) {
+                syncedBrushCount = Math.min(sentBrushCount, brushStrokes.length);
+                renderPendingAndDraftOverlay();
+              }
+            });
+          } else {
+            syncedBrushCount = Math.min(sentBrushCount, brushStrokes.length);
+            renderPendingAndDraftOverlay();
+          }
+
+          metaPreview.textContent = `${data.output_width_px} × ${data.output_height_px} px`;
+
+          if (data.layer_ratios) {
+            const typesDetail =
+              Array.isArray(data.layer_ratios.types) && data.layer_ratios.types.length > 1
+                ? data.layer_ratios.types.map((v) => `${v}%`).join("+")
+                : `${data.layer_ratios.type}%`;
+            metaRatios.textContent =
+              `${data.layer_ratios.black}% / ${data.layer_ratios.white}% / ${typesDetail}`;
+          } else {
+            metaRatios.textContent = "元色補正モード";
+          }
+          if (Number(splitXSlider.value) < 5 && data.detected_split_x_ratio) {
+            splitXVal.textContent = `自動(${(data.detected_split_x_ratio * 100).toFixed(1)}%)`;
+          }
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+          if (mySeq === cleanseSeq) {
+            showError(`色クレンジング通信エラー: ${err.message}`);
+          }
+        } finally {
+          if (cleanseAbortController === controller) {
+            cleanseAbortController = null;
+          }
+        }
+      }
+
+      // スライダー操作時は 150ms デバウンスして滑らかにプレビュー更新
+      function scheduleCleansePreview(delayMs = SLIDER_DEBOUNCE_MS) {
+        if (!currentSessionId) return;
+        const waitMs = typeof delayMs === "number" && Number.isFinite(delayMs) ? delayMs : SLIDER_DEBOUNCE_MS;
+        clearTimeout(cleanseTimer);
+        cleanseTimer = setTimeout(runCleansePreview, waitMs);
+      }
+
+      // プレビュー画像クリックで対象スロットのスポイトRGBを取得
+      resultImg.addEventListener("click", (ev) => {
+        if (activeEyedropperSlot < 0 || !samplerReady) return;
+        const rect = resultImg.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        const normX = (ev.clientX - rect.left) / rect.width;
+        const normY = (ev.clientY - rect.top) / rect.height;
+        const px = Math.max(0, Math.min(samplerCanvas.width - 1, Math.floor(normX * samplerCanvas.width)));
+        const py = Math.max(0, Math.min(samplerCanvas.height - 1, Math.floor(normY * samplerCanvas.height)));
+
+        const pixel = samplerCtx.getImageData(px, py, 1, 1).data;
+        pickedRgbs[activeEyedropperSlot] = [pixel[0], pixel[1], pixel[2]];
+        updatePickedSwatchUI();
+        setEyedropperSlot(-1);
+
+        for (const r of modeRadios) {
+          r.checked = r.value === "recolor";
+        }
+        runCleansePreview();
+      });
+
+      typeSlotsUI.forEach((ui, idx) => {
+        ui.eyedropperBtn.addEventListener("click", () => {
+          if (!currentSessionId) return;
+          setEyedropperSlot(activeEyedropperSlot === idx ? -1 : idx);
+        });
+        ui.clearBtn.addEventListener("click", () => {
+          pickedRgbs[idx] = null;
+          updatePickedSwatchUI();
+          runCleansePreview();
+        });
+        ui.hexInput.addEventListener("input", scheduleCleansePreview);
+      });
+
+      modeRadios.forEach((radio) => {
+        radio.addEventListener("change", () => {
+          setEyedropperSlot(-1);
+          runCleansePreview();
+        });
+      });
+
+      presetBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const hex = btn.dataset.hex;
+          const slotIdx = Number(btn.dataset.slot || "0");
+          if (hex && typeSlotsUI[slotIdx]) {
+            typeSlotsUI[slotIdx].hexInput.value = hex;
+            scheduleCleansePreview();
+          }
+        });
+      });
+
+      [blackHexInput, whiteHexInput].forEach((input) => {
+        input.addEventListener("input", scheduleCleansePreview);
+      });
+      unifyTypeCheckbox.addEventListener("change", runCleansePreview);
+      vectorSmoothCheckbox.addEventListener("change", runCleansePreview);
+      straightSplitCheckbox.addEventListener("change", runCleansePreview);
+      redrawRoundedBoxCheckbox.addEventListener("change", runCleansePreview);
+
+      renderModeRadios.forEach((radio) => {
+        radio.addEventListener("change", () => {
+          updateRoundPenPanelUI();
+          runCleansePreview();
+        });
+      });
+      roundPenKSlider.addEventListener("input", () => {
+        roundPenKVal.textContent = Number(roundPenKSlider.value).toFixed(2);
+        scheduleCleansePreview();
+      });
+      roundPenCloseSlider.addEventListener("input", () => {
+        roundPenCloseVal.textContent = Number(roundPenCloseSlider.value).toFixed(2);
+        scheduleCleansePreview();
+      });
+
+      bwThresholdSlider.addEventListener("input", () => {
+        bwThresholdVal.textContent = bwThresholdSlider.value;
+        scheduleCleansePreview();
+      });
+      whiteDetectModeSelect.addEventListener("change", () => {
+        whiteMaxSatRow.style.display = whiteDetectModeSelect.value === "hsv" ? "flex" : "none";
+        runCleansePreview();
+      });
+      whiteMaxSatSlider.addEventListener("input", () => {
+        whiteMaxSatVal.textContent = whiteMaxSatSlider.value;
+        scheduleCleansePreview();
+      });
+      colorDistSlider.addEventListener("input", () => {
+        colorDistVal.textContent = colorDistSlider.value;
+        scheduleCleansePreview();
+      });
+      denoiseSlider.addEventListener("input", () => {
+        denoiseVal.textContent = denoiseSlider.value;
+        scheduleCleansePreview();
+      });
+      edgeSmoothSlider.addEventListener("input", () => {
+        edgeSmoothVal.textContent = edgeSmoothSlider.value;
+        scheduleCleansePreview();
+      });
+      edgeTrimSlider.addEventListener("input", () => {
+        edgeTrimVal.textContent = edgeTrimSlider.value;
+        scheduleCleansePreview();
+      });
+      whiteAdjustSlider.addEventListener("input", () => {
+        whiteAdjustVal.textContent = Number(whiteAdjustSlider.value).toFixed(1);
+        scheduleCleansePreview();
+      });
+      type1AdjustSlider.addEventListener("input", () => {
+        type1AdjustVal.textContent = Number(type1AdjustSlider.value).toFixed(1);
+        scheduleCleansePreview();
+      });
+      type2AdjustSlider.addEventListener("input", () => {
+        type2AdjustVal.textContent = Number(type2AdjustSlider.value).toFixed(1);
+        scheduleCleansePreview();
+      });
+      splitXSlider.addEventListener("input", () => {
+        const val = Number(splitXSlider.value);
+        splitXVal.textContent = val >= 5 ? `${val.toFixed(1)}%` : "自動";
+        scheduleCleansePreview();
+      });
+
+      // 区域選択による色変更イベント
+      regionModeBtn.addEventListener("click", () => {
+        if (!currentSessionId) return;
+        setRegionMode(!isRegionMode);
+      });
+
+      undoRegionBtn.addEventListener("click", () => {
+        if (regionOverrides.length === 0) return;
+        regionOverrides.pop();
+        updateRegionButtonsUI();
+        runCleansePreview();
+      });
+
+      clearRegionsBtn.addEventListener("click", () => {
+        if (regionOverrides.length === 0) return;
+        regionOverrides = [];
+        updateRegionButtonsUI();
+        runCleansePreview();
+      });
+
+      function getNormalizedImgPos(ev) {
+        const rect = regionImgRect || resultImg.getBoundingClientRect();
+        const nx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+        const ny = Math.max(0, Math.min(1, (ev.clientY - rect.top) / Math.max(1, rect.height)));
+        return { x: nx, y: ny, w: rect.width, h: rect.height };
+      }
+
+      resultImg.addEventListener("pointerdown", (ev) => {
+        if (!isRegionMode || !currentSessionId) return;
+        ev.preventDefault();
+        regionImgRect = resultImg.getBoundingClientRect();
+        const pos = getNormalizedImgPos(ev);
+        regionDragStart = { x: pos.x, y: pos.y };
+        resultImg.setPointerCapture(ev.pointerId);
+        regionSelectBox.style.left = `${pos.x * 100}%`;
+        regionSelectBox.style.top = `${pos.y * 100}%`;
+        regionSelectBox.style.width = "0%";
+        regionSelectBox.style.height = "0%";
+        regionSelectBox.style.display = "block";
+      });
+
+      resultImg.addEventListener("pointermove", (ev) => {
+        if (!isRegionMode || !regionDragStart) return;
+        const pos = getNormalizedImgPos(ev);
+        pendingRegionRect = {
+          x0: Math.min(regionDragStart.x, pos.x),
+          y0: Math.min(regionDragStart.y, pos.y),
+          x1: Math.max(regionDragStart.x, pos.x),
+          y1: Math.max(regionDragStart.y, pos.y),
+        };
+        if (!regionRafId) {
+          regionRafId = requestAnimationFrame(() => {
+            regionRafId = 0;
+            if (!pendingRegionRect) return;
+            const { x0, y0, x1, y1 } = pendingRegionRect;
+            regionSelectBox.style.left = `${x0 * 100}%`;
+            regionSelectBox.style.top = `${y0 * 100}%`;
+            regionSelectBox.style.width = `${(x1 - x0) * 100}%`;
+            regionSelectBox.style.height = `${(y1 - y0) * 100}%`;
+          });
+        }
+      });
+
+      function finishRegionDrag(ev) {
+        if (!isRegionMode || !regionDragStart) return;
+        if (regionRafId) {
+          cancelAnimationFrame(regionRafId);
+          regionRafId = 0;
+        }
+        pendingRegionRect = null;
+        const pos = getNormalizedImgPos(ev);
+        const x0 = Math.min(regionDragStart.x, pos.x);
+        const y0 = Math.min(regionDragStart.y, pos.y);
+        const x1 = Math.max(regionDragStart.x, pos.x);
+        const y1 = Math.max(regionDragStart.y, pos.y);
+        regionDragStart = null;
+        regionImgRect = null;
+        regionSelectBox.style.display = "none";
+        try {
+          resultImg.releasePointerCapture(ev.pointerId);
+        } catch (_) {}
+
+        if ((x1 - x0) * pos.w >= 4 && (y1 - y0) * pos.h >= 4) {
+          regionOverrides.push({
+            x0: Math.round(x0 * 10000) / 10000,
+            y0: Math.round(y0 * 10000) / 10000,
+            x1: Math.round(x1 * 10000) / 10000,
+            y1: Math.round(y1 * 10000) / 10000,
+            target: regionTargetSelect.value,
+            scope: regionScopeSelect.value,
+          });
+          updateRegionButtonsUI();
+          runCleansePreview();
+        }
+      }
+
+      resultImg.addEventListener("pointerup", finishRegionDrag);
+      resultImg.addEventListener("pointercancel", finishRegionDrag);
+
+      // Phase 5: 手動ブラシ／消しゴム描画イベント
+      function getBrushStrokeCssColor(target) {
+        if (target === "white") return whiteHexInput.value;
+        if (target === "black") return blackHexInput.value;
+        if (target === "type_0") return typeSlotsUI[0].hexInput.value;
+        if (target === "type_1") return typeSlotsUI[1].hexInput.value;
+        return "rgba(56, 189, 248, 0.7)";
+      }
+
+      // 軽量な座標コマンド配列のため回数上限を設けず全ストロークを保持・Undo可能にする
+      function pushBrushOperation(op) {
+        brushStrokes.push(op);
+      }
+
+      function scheduleBrushOverlayRender() {
+        if (brushOverlayRafId) return;
+        brushOverlayRafId = requestAnimationFrame(() => {
+          brushOverlayRafId = 0;
+          renderPendingAndDraftOverlay();
+        });
+      }
+
+      // 角丸矩形パスを生成する（arcTo により全ブラウザ互換）
+      function traceRoundedRectPath(c, x, y, w, h, r) {
+        const rr = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+        c.beginPath();
+        if (rr <= 0.5) {
+          c.rect(x, y, w, h);
+          return;
+        }
+        c.moveTo(x + rr, y);
+        c.lineTo(x + w - rr, y);
+        c.arcTo(x + w, y, x + w, y + rr, rr);
+        c.lineTo(x + w, y + h - rr);
+        c.arcTo(x + w, y + h, x + w - rr, y + h, rr);
+        c.lineTo(x + rr, y + h);
+        c.arcTo(x, y + h, x, y + h - rr, rr);
+        c.lineTo(x, y + rr);
+        c.arcTo(x, y, x + rr, y, rr);
+        c.closePath();
+      }
+
+      function drawBrushOperationOnCtx(c, cw, ch, op, options = {}) {
+        const longEdge = Math.max(cw, ch);
+        const scaleCss = longEdge / 1000.0;
+        const color = getBrushStrokeCssColor(op.target);
+        const kind = op.kind || "stroke";
+
+        c.save();
+        if (options.alpha !== undefined) {
+          c.globalAlpha = options.alpha;
+        }
+
+        if (kind === "fill_rect" && op.rect) {
+          const [rx0, ry0, rx1, ry1] = op.rect;
+          c.fillStyle = color;
+          c.fillRect(rx0 * cw, ry0 * ch, (rx1 - rx0) * cw, (ry1 - ry0) * ch);
+        } else if (kind === "rounded_rect" && op.rect) {
+          const [rx0, ry0, rx1, ry1] = op.rect;
+          const x = rx0 * cw;
+          const y = ry0 * ch;
+          const bw = Math.max(2, (rx1 - rx0) * cw);
+          const bh = Math.max(2, (ry1 - ry0) * ch);
+          const r = Math.max(0, Math.min(Number(op.corner_radius_px) * scaleCss, bw * 0.5 - 1, bh * 0.5 - 1));
+          if (op.filled) {
+            c.fillStyle = color;
+            traceRoundedRectPath(c, x, y, bw, bh, r);
+            c.fill();
+          } else {
+            const t = Math.max(1.5, Math.min(Number(op.stroke_width_px) * scaleCss, bw * 0.25, bh * 0.25));
+            const inset = t * 0.5;
+            c.strokeStyle = color;
+            c.lineWidth = t;
+            traceRoundedRectPath(
+              c,
+              x + inset,
+              y + inset,
+              Math.max(1, bw - t),
+              Math.max(1, bh - t),
+              Math.max(0, r - inset)
+            );
+            c.stroke();
+          }
+        } else if (op.points && op.points.length > 0) {
+          const ptsNorm = op.points;
+          const rCss = Math.max(1.5, Number(op.radius_px) * scaleCss);
+          c.strokeStyle = color;
+          c.fillStyle = color;
+          c.lineWidth = rCss * 2;
+          c.lineCap = "round";
+          c.lineJoin = "round";
+          if (
+            ptsNorm.length === 1 ||
+            (ptsNorm.length === 2 && ptsNorm[0][0] === ptsNorm[1][0] && ptsNorm[0][1] === ptsNorm[1][1])
+          ) {
+            c.beginPath();
+            c.arc(ptsNorm[0][0] * cw, ptsNorm[0][1] * ch, rCss, 0, Math.PI * 2);
+            c.fill();
+          } else {
+            c.beginPath();
+            c.moveTo(ptsNorm[0][0] * cw, ptsNorm[0][1] * ch);
+            for (let i = 1; i < ptsNorm.length; i++) {
+              c.lineTo(ptsNorm[i][0] * cw, ptsNorm[i][1] * ch);
+            }
+            c.stroke();
+          }
+        }
+        c.restore();
+      }
+
+      // サーバー反映待ちの確定済みストローク・現在ドラッグ中・角丸枠ドラフトをまとめて描画する
+      function renderPendingAndDraftOverlay() {
+        if (brushOverlayRafId) {
+          cancelAnimationFrame(brushOverlayRafId);
+          brushOverlayRafId = 0;
+        }
+        const w = resultImg.clientWidth;
+        const h = resultImg.clientHeight;
+        if (w > 0 && h > 0 && (brushOverlayCanvas.width !== w || brushOverlayCanvas.height !== h)) {
+          brushOverlayCanvas.width = w;
+          brushOverlayCanvas.height = h;
+        }
+        const cw = brushOverlayCanvas.width;
+        const ch = brushOverlayCanvas.height;
+        if (cw <= 0 || ch <= 0) return;
+
+        brushCtx.clearRect(0, 0, cw, ch);
+
+        // まだバックエンドPNGに焼き込まれていない新規レタッチ分を描画して消え戻り・チラつきを防ぐ
+        for (let i = Math.max(0, syncedBrushCount); i < brushStrokes.length; i++) {
+          drawBrushOperationOnCtx(brushCtx, cw, ch, brushStrokes[i]);
+        }
+
+        // 現在ドラッグ中のブラシ／直線プレビュー
+        if (activeBrushPoints && activeBrushPoints.length > 0) {
+          const isLine = brushDrawMode === "line";
+          drawBrushOperationOnCtx(
+            brushCtx,
+            cw,
+            ch,
+            {
+              kind: "stroke",
+              points: activeBrushPoints,
+              radius_px: Number(brushRadiusSlider.value),
+              target: brushTargetSelect.value,
+            },
+            { alpha: isLine ? 0.55 : 1.0 }
+          );
+
+          if (isLine && activeBrushPoints.length >= 2) {
+            const sx = activeBrushPoints[0][0] * cw;
+            const sy = activeBrushPoints[0][1] * ch;
+            const ex = activeBrushPoints[activeBrushPoints.length - 1][0] * cw;
+            const ey = activeBrushPoints[activeBrushPoints.length - 1][1] * ch;
+            brushCtx.save();
+            brushCtx.globalAlpha = 0.95;
+            brushCtx.strokeStyle = "#38bdf8";
+            brushCtx.lineWidth = 1.5;
+            brushCtx.setLineDash([5, 4]);
+            brushCtx.beginPath();
+            brushCtx.moveTo(sx, sy);
+            brushCtx.lineTo(ex, ey);
+            brushCtx.stroke();
+            brushCtx.setLineDash([]);
+            brushCtx.fillStyle = "#38bdf8";
+            for (const [px, py] of [[sx, sy], [ex, ey]]) {
+              brushCtx.beginPath();
+              brushCtx.arc(px, py, 3, 0, Math.PI * 2);
+              brushCtx.fill();
+            }
+            brushCtx.restore();
+          }
+        }
+
+        // 矩形塗りつぶしドラッグ中の半透明プレビュー
+        if (activeFillRectNorm) {
+          drawBrushOperationOnCtx(
+            brushCtx,
+            cw,
+            ch,
+            { kind: "fill_rect", rect: activeFillRectNorm, target: brushTargetSelect.value },
+            { alpha: 0.65 }
+          );
+          const [fx0, fy0, fx1, fy1] = activeFillRectNorm;
+          brushCtx.save();
+          brushCtx.strokeStyle = "#38bdf8";
+          brushCtx.lineWidth = 1.5;
+          brushCtx.setLineDash([5, 4]);
+          brushCtx.strokeRect(fx0 * cw, fy0 * ch, (fx1 - fx0) * cw, (fy1 - fy0) * ch);
+          brushCtx.restore();
+        }
+
+        // 配置・調整中の角丸枠ドラフト＋8点ハンドル
+        if (draftRoundedRect) {
+          const { x0, y0, x1, y1 } = draftRoundedRect;
+          drawBrushOperationOnCtx(brushCtx, cw, ch, {
+            kind: "rounded_rect",
+            rect: [x0, y0, x1, y1],
+            stroke_width_px: Number(rrectStrokeSlider.value),
+            corner_radius_px: Number(rrectRadiusSlider.value),
+            filled: getRRectFilled(),
+            target: brushTargetSelect.value,
+          });
+
+          const px0 = x0 * cw;
+          const py0 = y0 * ch;
+          const px1 = x1 * cw;
+          const py1 = y1 * ch;
+          const pmx = (px0 + px1) * 0.5;
+          const pmy = (py0 + py1) * 0.5;
+
+          brushCtx.save();
+          brushCtx.strokeStyle = "rgba(56, 189, 248, 0.9)";
+          brushCtx.lineWidth = 1.2;
+          brushCtx.setLineDash([4, 3]);
+          brushCtx.strokeRect(px0, py0, px1 - px0, py1 - py0);
+          brushCtx.setLineDash([]);
+
+          const handles = [
+            [px0, py0], [pmx, py0], [px1, py0], [px1, pmy],
+            [px1, py1], [pmx, py1], [px0, py1], [px0, pmy],
+          ];
+          for (const [hx, hy] of handles) {
+            brushCtx.fillStyle = "#ffffff";
+            brushCtx.strokeStyle = "#0284c7";
+            brushCtx.lineWidth = 1.5;
+            brushCtx.fillRect(hx - 4, hy - 4, 8, 8);
+            brushCtx.strokeRect(hx - 4, hy - 4, 8, 8);
+          }
+          brushCtx.restore();
+        }
+      }
+
+      function hitTestRRectHandle(nx, ny, cw, ch) {
+        if (!draftRoundedRect) return "new";
+        const { x0, y0, x1, y1 } = draftRoundedRect;
+        const px = nx * cw;
+        const py = ny * ch;
+        const px0 = x0 * cw;
+        const py0 = y0 * ch;
+        const px1 = x1 * cw;
+        const py1 = y1 * ch;
+        const pmx = (px0 + px1) * 0.5;
+        const pmy = (py0 + py1) * 0.5;
+        const handles = [
+          ["nw", px0, py0], ["n", pmx, py0], ["ne", px1, py0], ["e", px1, pmy],
+          ["se", px1, py1], ["s", pmx, py1], ["sw", px0, py1], ["w", px0, pmy],
+        ];
+        for (const [key, hx, hy] of handles) {
+          if (Math.hypot(px - hx, py - hy) <= 10) {
+            return key;
+          }
+        }
+        if (px >= px0 && px <= px1 && py >= py0 && py <= py1) {
+          return "move";
+        }
+        return "new";
+      }
+
+      function rrectCursorForHit(hit) {
+        if (hit === "nw" || hit === "se") return "nwse-resize";
+        if (hit === "ne" || hit === "sw") return "nesw-resize";
+        if (hit === "n" || hit === "s") return "ns-resize";
+        if (hit === "e" || hit === "w") return "ew-resize";
+        if (hit === "move") return "move";
+        return "crosshair";
+      }
+
+      function commitDraftRoundedRect() {
+        if (!draftRoundedRect) return;
+        const { x0, y0, x1, y1 } = draftRoundedRect;
+        pushBrushOperation({
+          kind: "rounded_rect",
+          rect: [
+            Math.round(x0 * 10000) / 10000,
+            Math.round(y0 * 10000) / 10000,
+            Math.round(x1 * 10000) / 10000,
+            Math.round(y1 * 10000) / 10000,
+          ],
+          stroke_width_px: Number(rrectStrokeSlider.value),
+          corner_radius_px: Number(rrectRadiusSlider.value),
+          filled: getRRectFilled(),
+          target: brushTargetSelect.value,
+          points: [],
+          radius_px: 6.0,
+        });
+        draftRoundedRect = null;
+        rrectDragState = null;
+        updateRoundedRectPanelControls();
+        updateBrushButtonsUI();
+        renderPendingAndDraftOverlay();
+        scheduleCleansePreview(80);
+      }
+
+      function cancelDraftRoundedRect() {
+        if (!draftRoundedRect) return;
+        draftRoundedRect = null;
+        rrectDragState = null;
+        updateRoundedRectPanelControls();
+        renderPendingAndDraftOverlay();
+      }
+
+      function hexToRgbTuple(hex) {
+        const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || "").trim());
+        if (!m) return [0, 0, 0];
+        return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+      }
+
+      // プレビュー画像からクリック位置の色を読み取り、一番近い描画先（黒/白/種別色1/2）へ切替
+      function pickBrushColorFromPreview(nx, ny) {
+        if (!resultImg.naturalWidth || !resultImg.naturalHeight) return;
+        const px = Math.max(0, Math.min(resultImg.naturalWidth - 1, Math.floor(nx * resultImg.naturalWidth)));
+        const py = Math.max(0, Math.min(resultImg.naturalHeight - 1, Math.floor(ny * resultImg.naturalHeight)));
+        pixelPickCtx.clearRect(0, 0, 1, 1);
+        pixelPickCtx.drawImage(resultImg, px, py, 1, 1, 0, 0, 1, 1);
+        const d = pixelPickCtx.getImageData(0, 0, 1, 1).data;
+
+        const candidates = [
+          { target: "black", rgb: hexToRgbTuple(blackHexInput.value) },
+          { target: "white", rgb: hexToRgbTuple(whiteHexInput.value) },
+          { target: "type_0", rgb: hexToRgbTuple(typeSlotsUI[0].hexInput.value) },
+          { target: "type_1", rgb: hexToRgbTuple(typeSlotsUI[1].hexInput.value) },
+        ];
+        let bestTarget = "white";
+        let bestDist = Infinity;
+        for (const c of candidates) {
+          const dist =
+            (d[0] - c.rgb[0]) ** 2 +
+            (d[1] - c.rgb[1]) ** 2 +
+            (d[2] - c.rgb[2]) ** 2;
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestTarget = c.target;
+          }
+        }
+        brushTargetSelect.value = bestTarget;
+        isBrushColorPicking = false;
+        brushPickColorBtn.classList.remove("active-toggle");
+        brushOverlayCanvas.classList.toggle(
+          "shape-cursor",
+          brushDrawMode === "rounded_rect" || brushDrawMode === "fill_rect"
+        );
+        updateBrushModeHint();
+      }
+
+      // 始点から 0° / 45° / 90° の8方向へスナップ（画像縦横比を反映するためCSSピクセル空間で計算）
+      function snapPointTo45Deg(startPt, curNx, curNy, rectW, rectH) {
+        const w = Math.max(1, rectW);
+        const h = Math.max(1, rectH);
+        const dx = (curNx - startPt[0]) * w;
+        const dy = (curNy - startPt[1]) * h;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 1e-6) return [startPt[0], startPt[1]];
+        const angle = Math.atan2(dy, dx);
+        const snapAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+        const snx = startPt[0] + (Math.cos(snapAngle) * dist) / w;
+        const sny = startPt[1] + (Math.sin(snapAngle) * dist) / h;
+        return [
+          Math.round(Math.max(0, Math.min(1, snx)) * 10000) / 10000,
+          Math.round(Math.max(0, Math.min(1, sny)) * 10000) / 10000,
+        ];
+      }
+
+      brushModeBtn.addEventListener("click", () => {
+        if (!currentSessionId) return;
+        setBrushMode(!isBrushMode);
+      });
+
+      brushFreehandBtn.addEventListener("click", () => {
+        setBrushDrawMode("freehand");
+        if (currentSessionId && !isBrushMode) setBrushMode(true);
+      });
+
+      brushLineBtn.addEventListener("click", () => {
+        setBrushDrawMode("line");
+        if (currentSessionId && !isBrushMode) setBrushMode(true);
+      });
+
+      brushRRectBtn.addEventListener("click", () => {
+        setBrushDrawMode("rounded_rect");
+        if (currentSessionId && !isBrushMode) setBrushMode(true);
+      });
+
+      brushFillRectBtn.addEventListener("click", () => {
+        setBrushDrawMode("fill_rect");
+        if (currentSessionId && !isBrushMode) setBrushMode(true);
+      });
+
+      brushPickColorBtn.addEventListener("click", () => {
+        if (!currentSessionId) return;
+        if (!isBrushMode) setBrushMode(true);
+        isBrushColorPicking = !isBrushColorPicking;
+        brushPickColorBtn.classList.toggle("active-toggle", isBrushColorPicking);
+        brushOverlayCanvas.classList.toggle(
+          "shape-cursor",
+          isBrushColorPicking || brushDrawMode === "rounded_rect" || brushDrawMode === "fill_rect"
+        );
+        if (isBrushColorPicking) hideBrushCursorRing();
+        updateBrushModeHint();
+      });
+
+      brushRadiusSlider.addEventListener("input", () => {
+        brushRadiusVal.textContent = Number(brushRadiusSlider.value).toFixed(1);
+        if (lastBrushCursorClient && isBrushMode) {
+          updateBrushCursorRing(lastBrushCursorClient.x, lastBrushCursorClient.y);
+        }
+      });
+
+      brushTargetSelect.addEventListener("change", () => {
+        if (lastBrushCursorClient && isBrushMode) {
+          updateBrushCursorRing(lastBrushCursorClient.x, lastBrushCursorClient.y);
+        }
+        renderPendingAndDraftOverlay();
+      });
+
+      rrectFillModeRadios.forEach((radio) => {
+        radio.addEventListener("change", () => {
+          updateRoundedRectPanelControls();
+          renderPendingAndDraftOverlay();
+        });
+      });
+
+      rrectStrokeSlider.addEventListener("input", () => {
+        rrectStrokeVal.textContent = Number(rrectStrokeSlider.value).toFixed(1);
+        renderPendingAndDraftOverlay();
+      });
+
+      rrectRadiusSlider.addEventListener("input", () => {
+        rrectRadiusVal.textContent = rrectRadiusSlider.value;
+        renderPendingAndDraftOverlay();
+      });
+
+      commitRRectBtn.addEventListener("click", commitDraftRoundedRect);
+      cancelRRectBtn.addEventListener("click", cancelDraftRoundedRect);
+
+      function undoLastBrushStroke() {
+        if (brushStrokes.length === 0) return;
+        brushStrokes.pop();
+        syncedBrushCount = Math.min(syncedBrushCount, brushStrokes.length);
+        updateBrushButtonsUI();
+        renderPendingAndDraftOverlay();
+        scheduleCleansePreview(80);
+      }
+
+      undoBrushBtn.addEventListener("click", undoLastBrushStroke);
+
+      // Ctrl+Z で手動レタッチの直前ストローク戻し / Enter・Esc で角丸枠確定・キャンセル
+      window.addEventListener("keydown", (ev) => {
+        const tag = (document.activeElement && document.activeElement.tagName || "").toUpperCase();
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+          return;
+        }
+        if (activeTab === "cleanse" && draftRoundedRect) {
+          if (ev.key === "Enter") {
+            ev.preventDefault();
+            commitDraftRoundedRect();
+            return;
+          }
+          if (ev.key === "Escape") {
+            ev.preventDefault();
+            cancelDraftRoundedRect();
+            return;
+          }
+        }
+        if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && ev.key.toLowerCase() === "z") {
+          if (activeTab === "cleanse" && brushStrokes.length > 0) {
+            ev.preventDefault();
+            undoLastBrushStroke();
+          }
+        }
+      });
+
+      clearBrushBtn.addEventListener("click", () => {
+        if (brushStrokes.length === 0 && !draftRoundedRect) return;
+        brushStrokes = [];
+        syncedBrushCount = 0;
+        draftRoundedRect = null;
+        updateRoundedRectPanelControls();
+        updateBrushButtonsUI();
+        renderPendingAndDraftOverlay();
+        runCleansePreview();
+      });
+
+      brushOverlayCanvas.addEventListener("pointerenter", (ev) => {
+        if (!isBrushMode || !currentSessionId) return;
+        refreshBrushRectCache();
+        updateBrushCursorRing(ev.clientX, ev.clientY);
+      });
+
+      brushOverlayCanvas.addEventListener("pointerleave", () => {
+        lastBrushCursorClient = null;
+        hideBrushCursorRing();
+      });
+
+      brushOverlayCanvas.addEventListener("pointerdown", (ev) => {
+        if (!isBrushMode || !currentSessionId) return;
+        ev.preventDefault();
+        refreshBrushRectCache();
+        const rect = cachedBrushImgRect;
+        const nx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+        const ny = Math.max(0, Math.min(1, (ev.clientY - rect.top) / Math.max(1, rect.height)));
+
+        if (isBrushColorPicking) {
+          pickBrushColorFromPreview(nx, ny);
+          updateBrushCursorRing(ev.clientX, ev.clientY);
+          return;
+        }
+
+        if (brushDrawMode === "rounded_rect") {
+          const hit = hitTestRRectHandle(nx, ny, brushOverlayCanvas.width, brushOverlayCanvas.height);
+          brushOverlayCanvas.setPointerCapture(ev.pointerId);
+          if (hit === "new") {
+            draftRoundedRect = { x0: nx, y0: ny, x1: nx, y1: ny };
+            rrectDragState = { type: "new", startNx: nx, startNy: ny, origRect: { ...draftRoundedRect } };
+          } else {
+            rrectDragState = { type: hit, startNx: nx, startNy: ny, origRect: { ...draftRoundedRect } };
+          }
+          updateRoundedRectPanelControls();
+          renderPendingAndDraftOverlay();
+          return;
+        }
+
+        if (brushDrawMode === "fill_rect") {
+          fillRectDragStart = [nx, ny];
+          activeFillRectNorm = [nx, ny, nx, ny];
+          brushOverlayCanvas.setPointerCapture(ev.pointerId);
+          renderPendingAndDraftOverlay();
+          return;
+        }
+
+        updateBrushCursorRing(ev.clientX, ev.clientY);
+        const startPt = [Math.round(nx * 10000) / 10000, Math.round(ny * 10000) / 10000];
+        brushStartPoint = startPt;
+        freehandShiftAxis = null;
+        activeBrushPoints = brushDrawMode === "line" ? [startPt, startPt] : [startPt];
+        brushOverlayCanvas.setPointerCapture(ev.pointerId);
+        renderPendingAndDraftOverlay();
+      });
+
+      brushOverlayCanvas.addEventListener("pointermove", (ev) => {
+        if (!isBrushMode) return;
+        if (
+          !cachedBrushImgRect ||
+          cachedBrushImgRect.width <= 0 ||
+          !cachedBrushBoxRect ||
+          cachedBrushBoxRect.width <= 0
+        ) {
+          refreshBrushRectCache();
+        }
+        const rect = cachedBrushImgRect;
+        let nx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+        let ny = Math.max(0, Math.min(1, (ev.clientY - rect.top) / Math.max(1, rect.height)));
+
+        if (isBrushColorPicking) {
+          brushOverlayCanvas.style.cursor = "crosshair";
+          return;
+        }
+
+        if (brushDrawMode === "rounded_rect") {
+          if (!rrectDragState) {
+            const hit = hitTestRRectHandle(nx, ny, brushOverlayCanvas.width, brushOverlayCanvas.height);
+            brushOverlayCanvas.style.cursor = rrectCursorForHit(hit);
+            return;
+          }
+          const st = rrectDragState;
+          const orig = st.origRect;
+          const minSize = 0.008;
+          if (st.type === "new") {
+            draftRoundedRect = {
+              x0: Math.min(st.startNx, nx),
+              y0: Math.min(st.startNy, ny),
+              x1: Math.max(st.startNx, nx),
+              y1: Math.max(st.startNy, ny),
+            };
+          } else if (st.type === "move") {
+            const w = orig.x1 - orig.x0;
+            const h = orig.y1 - orig.y0;
+            const dx = nx - st.startNx;
+            const dy = ny - st.startNy;
+            const x0 = Math.max(0, Math.min(1 - w, orig.x0 + dx));
+            const y0 = Math.max(0, Math.min(1 - h, orig.y0 + dy));
+            draftRoundedRect = { x0, y0, x1: x0 + w, y1: y0 + h };
+          } else {
+            let { x0, y0, x1, y1 } = orig;
+            if (st.type.includes("w")) x0 = Math.max(0, Math.min(x1 - minSize, nx));
+            if (st.type.includes("e")) x1 = Math.min(1, Math.max(x0 + minSize, nx));
+            if (st.type.includes("n")) y0 = Math.max(0, Math.min(y1 - minSize, ny));
+            if (st.type.includes("s")) y1 = Math.min(1, Math.max(y0 + minSize, ny));
+            draftRoundedRect = { x0, y0, x1, y1 };
+          }
+          scheduleBrushOverlayRender();
+          return;
+        }
+
+        if (brushDrawMode === "fill_rect") {
+          brushOverlayCanvas.style.cursor = "crosshair";
+          if (!fillRectDragStart) return;
+          activeFillRectNorm = [
+            Math.min(fillRectDragStart[0], nx),
+            Math.min(fillRectDragStart[1], ny),
+            Math.max(fillRectDragStart[0], nx),
+            Math.max(fillRectDragStart[1], ny),
+          ];
+          scheduleBrushOverlayRender();
+          return;
+        }
+
+        brushOverlayCanvas.style.cursor = "";
+        if (!activeBrushPoints || !brushStartPoint) {
+          updateBrushCursorRing(ev.clientX, ev.clientY);
+          return;
+        }
+
+        if (brushDrawMode === "line") {
+          let endPt = [Math.round(nx * 10000) / 10000, Math.round(ny * 10000) / 10000];
+          if (ev.shiftKey) {
+            endPt = snapPointTo45Deg(brushStartPoint, nx, ny, rect.width, rect.height);
+          }
+          updateBrushCursorRing(rect.left + endPt[0] * rect.width, rect.top + endPt[1] * rect.height);
+          activeBrushPoints = [brushStartPoint, endPt];
+          scheduleBrushOverlayRender();
+          return;
+        }
+
+        // フリーハンド中にShiftキーを押している場合は最初に大きく動かした軸（縦/横）にロックする
+        if (ev.shiftKey) {
+          const dxPx = (nx - brushStartPoint[0]) * rect.width;
+          const dyPx = (ny - brushStartPoint[1]) * rect.height;
+          if (!freehandShiftAxis && Math.hypot(dxPx, dyPx) >= 4.0) {
+            freehandShiftAxis = Math.abs(dxPx) >= Math.abs(dyPx) ? "h" : "v";
+          }
+          if (freehandShiftAxis === "h") {
+            ny = brushStartPoint[1];
+          } else if (freehandShiftAxis === "v") {
+            nx = brushStartPoint[0];
+          }
+        } else {
+          freehandShiftAxis = null;
+        }
+
+        updateBrushCursorRing(rect.left + nx * rect.width, rect.top + ny * rect.height);
+        const last = activeBrushPoints[activeBrushPoints.length - 1];
+        if (
+          activeBrushPoints.length < MAX_FREEHAND_POINTS &&
+          Math.hypot((nx - last[0]) * rect.width, (ny - last[1]) * rect.height) >= 3.5
+        ) {
+          activeBrushPoints.push([Math.round(nx * 10000) / 10000, Math.round(ny * 10000) / 10000]);
+          scheduleBrushOverlayRender();
+        }
+      });
+
+      function finishBrushStroke(ev) {
+        if (!isBrushMode) return;
+
+        if (brushDrawMode === "rounded_rect" && rrectDragState) {
+          const st = rrectDragState;
+          rrectDragState = null;
+          try {
+            brushOverlayCanvas.releasePointerCapture(ev.pointerId);
+          } catch (_) {}
+          if (draftRoundedRect) {
+            const bw = (draftRoundedRect.x1 - draftRoundedRect.x0) * brushOverlayCanvas.width;
+            const bh = (draftRoundedRect.y1 - draftRoundedRect.y0) * brushOverlayCanvas.height;
+            if (st.type === "new" && bw < 6 && bh < 6) {
+              draftRoundedRect = null;
+            }
+          }
+          updateRoundedRectPanelControls();
+          updateBrushModeHint();
+          renderPendingAndDraftOverlay();
+          return;
+        }
+
+        if (brushDrawMode === "fill_rect" && fillRectDragStart) {
+          const rectNorm = activeFillRectNorm;
+          fillRectDragStart = null;
+          activeFillRectNorm = null;
+          try {
+            brushOverlayCanvas.releasePointerCapture(ev.pointerId);
+          } catch (_) {}
+          if (rectNorm) {
+            const bw = (rectNorm[2] - rectNorm[0]) * brushOverlayCanvas.width;
+            const bh = (rectNorm[3] - rectNorm[1]) * brushOverlayCanvas.height;
+            if (bw >= 2 || bh >= 2) {
+              pushBrushOperation({
+                kind: "fill_rect",
+                rect: rectNorm.map((v) => Math.round(v * 10000) / 10000),
+                target: brushTargetSelect.value,
+                points: [],
+                radius_px: 6.0,
+              });
+              updateBrushButtonsUI();
+              renderPendingAndDraftOverlay();
+              scheduleCleansePreview(80);
+              return;
+            }
+          }
+          renderPendingAndDraftOverlay();
+          return;
+        }
+
+        if (!activeBrushPoints) return;
+        let pts = activeBrushPoints;
+        activeBrushPoints = null;
+        brushStartPoint = null;
+        freehandShiftAxis = null;
+        try {
+          brushOverlayCanvas.releasePointerCapture(ev.pointerId);
+        } catch (_) {}
+
+        // ドラッグ距離0の単発クリック（直線モードの始終点一致を含む）も確実に1点の丸ブラシとして記録する
+        if (pts.length === 2 && pts[0][0] === pts[1][0] && pts[0][1] === pts[1][1]) {
+          pts = [pts[0]];
+        }
+        if (pts.length > 0) {
+          pushBrushOperation({
+            kind: "stroke",
+            points: pts,
+            radius_px: Number(brushRadiusSlider.value),
+            target: brushTargetSelect.value,
+          });
+          updateBrushButtonsUI();
+          renderPendingAndDraftOverlay();
+          scheduleCleansePreview(80);
+        }
+      }
+
+      brushOverlayCanvas.addEventListener("pointerup", finishBrushStroke);
+      brushOverlayCanvas.addEventListener("pointercancel", finishBrushStroke);
+
+      // 「補正」ボタン押下時: 元画像の実ピクセル座標をサーバーへ送信し、クレンジングタブへ切替
+      warpBtn.addEventListener("click", async () => {
+        showError("");
+        showWarning("");
+
+        if (!loadedFile || !sourceImage) {
+          showError("先にPNGまたはJPG画像を読み込んでください。");
+          return;
+        }
+
+        const widthMm = Number(widthMmInput.value);
+        const heightMm = Number(heightMmInput.value);
+        const dpi = Number(dpiInput.value);
+
+        if (!Number.isFinite(widthMm) || widthMm <= 0 || !Number.isFinite(heightMm) || heightMm <= 0) {
+          showError("実寸（幅・高さ）は0より大きい数値を入力してください。");
+          return;
+        }
+        if (!Number.isInteger(dpi) || dpi < 1 || dpi > 1200) {
+          showError("DPIは1〜1200の整数で指定してください。");
+          return;
+        }
+
+        const realPts = getRealImagePoints();
+        const formData = new FormData();
+        formData.append("file", loadedFile, loadedFilename || "image.png");
+        formData.append("points", JSON.stringify(realPts));
+        formData.append("width_mm", String(widthMm));
+        formData.append("height_mm", String(heightMm));
+        formData.append("dpi", String(dpi));
+        formData.append("preview", "true");
+
+        warpBtn.disabled = true;
+        warpBtn.textContent = "補正中...";
+
+        try {
+          const res = await fetch("/api/perspective", {
+            method: "POST",
+            body: formData,
+          });
+          const data = await res.json().catch(() => ({}));
+
+          if (!res.ok) {
+            showError(data.detail || "台形補正に失敗しました。");
+            return;
+          }
+
+          currentSessionId = data.session_id;
+          normalizedDataUrl = data.normalized_data_url;
+          currentPreviewDataUrl = data.image_data_url;
+          updateSamplerBuffer(normalizedDataUrl);
+          typeSlotsUI.forEach((ui) => {
+            ui.eyedropperBtn.disabled = false;
+          });
+          regionModeBtn.disabled = false;
+          brushModeBtn.disabled = false;
+          brushPickColorBtn.disabled = false;
+          exportPdfBtn.disabled = false;
+          exportSvgBtn.disabled = false;
+          saveTypePartBtn.disabled = false;
+          saveDestPartBtn.disabled = false;
+          savePartStatusText.textContent = "";
+          compareHoldBtn.disabled = !normalizedDataUrl;
+          compareToggleBtn.disabled = !normalizedDataUrl;
+          compareHoldActive = false;
+          compareToggleActive = false;
+          compareHoldBtn.classList.remove("active-toggle");
+          compareToggleBtn.classList.remove("active-toggle");
+
+          pdfStatusText.textContent = "";
+          svgStatusText.textContent = "";
+          regionOverrides = [];
+          brushStrokes = [];
+          syncedBrushCount = 0;
+          draftRoundedRect = null;
+          rrectDragState = null;
+          updateRoundedRectPanelControls();
+          updateRegionButtonsUI();
+          updateBrushButtonsUI();
+          setEyedropperSlot(-1);
+          setRegionMode(false);
+          setBrushMode(false);
+          resultBoundsFitted = false;
+          resetPreviewZoom();
+
+          metaSource.textContent = `${data.source_width_px} × ${data.source_height_px} px`;
+          metaTarget.textContent = `${data.target_width_px} × ${data.target_height_px} px`;
+          metaPreview.textContent = `${data.output_width_px} × ${data.output_height_px} px`;
+
+          const warnings = [];
+          if (data.clamped && data.clamped_message) {
+            warnings.push(data.clamped_message);
+          }
+          if (data.resolution_warning && data.resolution_warning.insufficient && data.resolution_warning.message) {
+            warnings.push(data.resolution_warning.message);
+          }
+          if (warnings.length > 0) {
+            showWarning(warnings.join(" / "));
+          }
+
+          setActiveTab("cleanse");
+          await runCleansePreview();
+        } catch (err) {
+          showError(`サーバーとの通信に失敗しました: ${err.message}`);
+        } finally {
+          warpBtn.disabled = false;
+          warpBtn.textContent = "補正";
+        }
+      });
+
+      // Phase 3: PDF / SVG 出力コントロール
+      paperSizeSelect.addEventListener("change", () => {
+        customPaperWrap.style.display = paperSizeSelect.value === "custom" ? "flex" : "none";
+      });
+
+      autoFillCheckbox.addEventListener("change", () => {
+        copyCountInput.disabled = autoFillCheckbox.checked;
+      });
+
+      function triggerBlobDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      exportPdfBtn.addEventListener("click", async () => {
+        showError("");
+        pdfStatusText.textContent = "";
+        if (!currentSessionId) {
+          showError("先に画像を読み込んで「補正」を実行してください。");
+          return;
+        }
+
+        const payload = {
+          ...buildCleansePayload(),
+          paper_size: paperSizeSelect.value,
+          paper_width_mm: paperSizeSelect.value === "custom" ? Number(paperWidthMm.value) : null,
+          paper_height_mm: paperSizeSelect.value === "custom" ? Number(paperHeightMm.value) : null,
+          auto_fill: autoFillCheckbox.checked,
+          copy_count: Number(copyCountInput.value),
+          gap_mm: Number(gapMmInput.value),
+          show_crop_marks: showCropMarksCheckbox.checked,
+        };
+
+        exportPdfBtn.disabled = true;
+        exportPdfBtn.textContent = "PDF生成中...";
+        try {
+          const res = await fetch("/api/export/pdf", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            showError(err.detail || "PDFの生成に失敗しました。");
+            return;
+          }
+          const items = res.headers.get("X-Items-Placed") || "-";
+          const pages = res.headers.get("X-Page-Count") || "-";
+          const blob = await res.blob();
+          triggerBlobDownload(blob, "direction_sign_stickers.pdf");
+          pdfStatusText.textContent = `生成完了（${pages}ページ / ${items}コマ面付け）`;
+        } catch (err) {
+          showError(`PDF出力通信エラー: ${err.message}`);
+        } finally {
+          exportPdfBtn.disabled = false;
+          exportPdfBtn.textContent = "PDFをダウンロード";
+        }
+      });
+
+      exportSvgBtn.addEventListener("click", async () => {
+        showError("");
+        svgStatusText.textContent = "";
+        if (!currentSessionId) {
+          showError("先に画像を読み込んで「補正」を実行してください。");
+          return;
+        }
+
+        const payload = {
+          ...buildCleansePayload(),
+          mirror: svgMirrorCheckbox.checked,
+          exclude_black: svgExcludeBlackCheckbox.checked,
+          include_type_colors: svgIncludeTypesCheckbox.checked,
+        };
+
+        exportSvgBtn.disabled = true;
+        exportSvgBtn.textContent = "SVG生成中...";
+        try {
+          const res = await fetch("/api/export/svg", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            showError(err.detail || "SVGの生成に失敗しました。");
+            return;
+          }
+          const layers = res.headers.get("X-Svg-Layers") || "-";
+          const blob = await res.blob();
+          triggerBlobDownload(blob, "direction_sign_inreta.svg");
+          svgStatusText.textContent = `生成完了（レイヤー: ${layers}）`;
+        } catch (err) {
+          showError(`SVG出力通信エラー: ${err.message}`);
+        } finally {
+          exportSvgBtn.disabled = false;
+          exportSvgBtn.textContent = "SVGをダウンロード";
+        }
+      });
+
+      window.addEventListener("resize", () => {
+        if (resizeRafId) return;
+        resizeRafId = requestAnimationFrame(() => {
+          resizeRafId = 0;
+          if (activeTab === "crop") {
+            resizeCanvasToContainer();
+          } else {
+            fitResultImageBounds(true);
+            applyPreviewTransform();
+          }
+        });
+      });
+
+      // ============================================================
+      // パーツ分割保存 ＆ タブ4「種別×行先 合成」機能
+      // ============================================================
+      function syncOverwriteControlsUI() {
+        saveTypePartBtn.textContent = overwriteTypePartSelect.value ? "種別を上書き保存" : "種別として保存";
+        saveDestPartBtn.textContent = overwriteDestPartSelect.value ? "行先を上書き保存" : "行先として保存";
+        loadTypePartEditBtn.disabled = !overwriteTypePartSelect.value;
+        loadDestPartEditBtn.disabled = !overwriteDestPartSelect.value;
+      }
+
+      async function loadPartForEdit(kind, partId) {
+        if (!partId) return;
+        showError("");
+        showWarning("");
+        savePartStatusText.textContent = "パーツを編集画面へ読み込み中...";
+        try {
+          const res = await fetch("/api/parts/load-for-edit", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ kind, part_id: partId }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            showError(data.detail || "パーツの編集読み込みに失敗しました。");
+            savePartStatusText.textContent = "";
+            return;
+          }
+
+          currentSessionId = data.session_id;
+          normalizedDataUrl = data.normalized_data_url;
+          currentPreviewDataUrl = data.image_data_url;
+          updateSamplerBuffer(normalizedDataUrl);
+
+          const meta = data.part || {};
+          if (meta.black_hex) blackHexInput.value = meta.black_hex;
+          if (meta.white_hex) whiteHexInput.value = meta.white_hex;
+          if (Array.isArray(meta.type_hexes)) {
+            if (meta.type_hexes[0]) typeSlotsUI[0].hexInput.value = meta.type_hexes[0];
+            if (meta.type_hexes[1]) typeSlotsUI[1].hexInput.value = meta.type_hexes[1];
+          }
+          for (const r of modeRadios) {
+            r.checked = r.value === "recolor";
+          }
+
+          typeSlotsUI.forEach((ui) => {
+            ui.eyedropperBtn.disabled = false;
+          });
+          regionModeBtn.disabled = false;
+          brushModeBtn.disabled = false;
+          brushPickColorBtn.disabled = false;
+          saveTypePartBtn.disabled = false;
+          saveDestPartBtn.disabled = false;
+          exportPdfBtn.disabled = false;
+          exportSvgBtn.disabled = false;
+          compareHoldBtn.disabled = !normalizedDataUrl;
+          compareToggleBtn.disabled = !normalizedDataUrl;
+          compareHoldActive = false;
+          compareToggleActive = false;
+          compareHoldBtn.classList.remove("active-toggle");
+          compareToggleBtn.classList.remove("active-toggle");
+
+          regionOverrides = [];
+          brushStrokes = [];
+          syncedBrushCount = 0;
+          draftRoundedRect = null;
+          rrectDragState = null;
+          updateRoundedRectPanelControls();
+          updateRegionButtonsUI();
+          updateBrushButtonsUI();
+          setEyedropperSlot(-1);
+          setRegionMode(false);
+          resultBoundsFitted = false;
+          resetPreviewZoom();
+
+          if (kind === "type") {
+            overwriteTypePartSelect.value = partId;
+            saveTypeNameInput.value = meta.name || "";
+          } else {
+            overwriteDestPartSelect.value = partId;
+            saveDestNameInput.value = meta.name || "";
+          }
+          syncOverwriteControlsUI();
+
+          metaSource.textContent = `${data.source_width_px} × ${data.source_height_px} px`;
+          metaTarget.textContent = `${meta.width_px || data.source_width_px} × ${meta.height_px || data.source_height_px} px`;
+          metaPreview.textContent = `${data.output_width_px} × ${data.output_height_px} px`;
+          if (data.layer_ratios) {
+            const typesDetail =
+              Array.isArray(data.layer_ratios.types) && data.layer_ratios.types.length > 0
+                ? data.layer_ratios.types.map((v) => `${v}%`).join("+")
+                : `${data.layer_ratios.type}%`;
+            metaRatios.textContent =
+              `${data.layer_ratios.black}% / ${data.layer_ratios.white}% / ${typesDetail}`;
+          }
+
+          if (retouchAccordion) retouchAccordion.open = true;
+          if (partsSaveAccordion) partsSaveAccordion.open = true;
+          setActiveTab("cleanse");
+          setBrushMode(true);
+          updateDisplayedPreviewImage();
+          fitResultImageBounds(true);
+          savePartStatusText.textContent =
+            `パーツ編集中: 「${meta.name || partId}」（レタッチ後にそのまま上書き保存できます）`;
+        } catch (err) {
+          showError(`パーツ読込通信エラー: ${err.message}`);
+          savePartStatusText.textContent = "";
+        }
+      }
+
+      loadTypePartEditBtn.addEventListener("click", () => {
+        if (overwriteTypePartSelect.value) {
+          loadPartForEdit("type", overwriteTypePartSelect.value);
+        }
+      });
+
+      loadDestPartEditBtn.addEventListener("click", () => {
+        if (overwriteDestPartSelect.value) {
+          loadPartForEdit("dest", overwriteDestPartSelect.value);
+        }
+      });
+
+      function populateOverwriteSelect(selectEl, items, defaultLabel) {
+        const prev = selectEl.value;
+        selectEl.innerHTML = "";
+        const defOpt = document.createElement("option");
+        defOpt.value = "";
+        defOpt.textContent = defaultLabel;
+        selectEl.appendChild(defOpt);
+        items.forEach((item) => {
+          const opt = document.createElement("option");
+          opt.value = item.id;
+          opt.textContent = `上書き: ${item.name} (${item.width_px}×${item.height_px})`;
+          opt.dataset.name = item.name;
+          selectEl.appendChild(opt);
+        });
+        if (prev && items.some((it) => it.id === prev)) {
+          selectEl.value = prev;
+        } else {
+          selectEl.value = "";
+        }
+        syncOverwriteControlsUI();
+      }
+
+      overwriteTypePartSelect.addEventListener("change", () => {
+        const opt = overwriteTypePartSelect.selectedOptions[0];
+        if (overwriteTypePartSelect.value && opt && opt.dataset.name) {
+          saveTypeNameInput.value = opt.dataset.name;
+        }
+        syncOverwriteControlsUI();
+      });
+
+      overwriteDestPartSelect.addEventListener("change", () => {
+        const opt = overwriteDestPartSelect.selectedOptions[0];
+        if (overwriteDestPartSelect.value && opt && opt.dataset.name) {
+          saveDestNameInput.value = opt.dataset.name;
+        }
+        syncOverwriteControlsUI();
+      });
+
+      async function saveCurrentPart(kind) {
+        showError("");
+        savePartStatusText.textContent = "";
+        if (!currentSessionId) {
+          showError("先に画像を読み込んで「補正」を実行してください。");
+          return;
+        }
+        const nameInput = kind === "type" ? saveTypeNameInput : saveDestNameInput;
+        const overwriteSel = kind === "type" ? overwriteTypePartSelect : overwriteDestPartSelect;
+        const btn = kind === "type" ? saveTypePartBtn : saveDestPartBtn;
+        const partName = (nameInput.value || "").trim();
+        if (!partName) {
+          showError(kind === "type" ? "種別名を入力してください（例: 通勤特急）。" : "行先名を入力してください（例: 渋谷）。");
+          nameInput.focus();
+          return;
+        }
+
+        const overwriteId = overwriteSel.value || null;
+        btn.disabled = true;
+        btn.textContent = overwriteId ? "上書き中..." : "保存中...";
+        try {
+          const payload = {
+            ...buildCleansePayload(),
+            kind,
+            name: partName,
+            overwrite_part_id: overwriteId,
+            overwrite_same_name: overwriteSameNameCheckbox.checked,
+          };
+          const res = await fetch("/api/parts/save", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            showError(data.detail || "パーツの保存に失敗しました。");
+            return;
+          }
+          const saved = data.part;
+          if (kind === "type") {
+            selectedTypePartId = saved.id;
+          } else {
+            selectedDestPartId = saved.id;
+          }
+          const actionLabel = saved.overwritten ? "上書き保存完了" : "新規保存完了";
+          savePartStatusText.textContent =
+            `${actionLabel}: ${saved.name} (${saved.width_px}×${saved.height_px}px / 幅比 ${(saved.width_ratio * 100).toFixed(1)}%)`;
+          await loadPartsList();
+          if (selectedTypePartId && selectedDestPartId) {
+            runComposePreview();
+          }
+        } catch (err) {
+          showError(`パーツ保存通信エラー: ${err.message}`);
+        } finally {
+          btn.disabled = !currentSessionId;
+          syncOverwriteControlsUI();
+        }
+      }
+
+      saveTypePartBtn.addEventListener("click", () => saveCurrentPart("type"));
+      saveDestPartBtn.addEventListener("click", () => saveCurrentPart("dest"));
+
+      function updatePartsGridSelection(gridEl, selectedId) {
+        const cards = gridEl.querySelectorAll(".part-card[data-part-id]");
+        cards.forEach((card) => {
+          card.classList.toggle("selected", card.dataset.partId === selectedId);
+        });
+      }
+
+      function setupPartsGridDelegation(gridEl, kind) {
+        gridEl.addEventListener("click", async (ev) => {
+          const editBtn = ev.target.closest(".part-edit-btn");
+          if (editBtn) {
+            ev.stopPropagation();
+            const card = editBtn.closest(".part-card[data-part-id]");
+            const partId = card ? card.dataset.partId : "";
+            if (partId) {
+              loadPartForEdit(kind, partId);
+            }
+            return;
+          }
+
+          const delBtn = ev.target.closest(".part-del-btn");
+          if (delBtn) {
+            ev.stopPropagation();
+            const card = delBtn.closest(".part-card[data-part-id]");
+            const partId = card ? card.dataset.partId : "";
+            if (!partId) return;
+            try {
+              const res = await fetch(`/api/parts/${encodeURIComponent(kind)}/${encodeURIComponent(partId)}`, {
+                method: "DELETE",
+              });
+              if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                showError(err.detail || "パーツ削除に失敗しました。");
+                return;
+              }
+              if (kind === "type" && selectedTypePartId === partId) {
+                selectedTypePartId = null;
+                composePreviewDataUrl = null;
+              }
+              if (kind === "dest" && selectedDestPartId === partId) {
+                selectedDestPartId = null;
+                composePreviewDataUrl = null;
+              }
+              await loadPartsList();
+            } catch (err) {
+              showError(`パーツ削除通信エラー: ${err.message}`);
+            }
+            return;
+          }
+
+          const card = ev.target.closest(".part-card[data-part-id]");
+          if (!card) return;
+          const partId = card.dataset.partId;
+          if (!partId) return;
+          if (kind === "type") {
+            selectedTypePartId = partId;
+            updatePartsGridSelection(typePartsGrid, selectedTypePartId);
+          } else {
+            selectedDestPartId = partId;
+            updatePartsGridSelection(destPartsGrid, selectedDestPartId);
+          }
+          runComposePreview();
+        });
+      }
+
+      setupPartsGridDelegation(typePartsGrid, "type");
+      setupPartsGridDelegation(destPartsGrid, "dest");
+
+      function renderPartsGrid(gridEl, emptyEl, items, selectedId) {
+        gridEl.innerHTML = "";
+        emptyEl.style.display = items.length === 0 ? "block" : "none";
+        if (items.length === 0) return;
+
+        const frag = document.createDocumentFragment();
+        items.forEach((item) => {
+          const card = document.createElement("div");
+          card.className = "part-card" + (item.id === selectedId ? " selected" : "");
+          card.dataset.partId = item.id;
+          card.title = `${item.name} (${item.width_px}×${item.height_px}px)`;
+
+          const editBtn = document.createElement("button");
+          editBtn.type = "button";
+          editBtn.className = "part-edit-btn";
+          editBtn.textContent = "編集";
+          editBtn.title = "このパーツをタブ2のレタッチ画面に読み込んで再編集する";
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "part-del-btn";
+          delBtn.textContent = "×";
+          delBtn.title = "このパーツを削除";
+
+          const thumbBox = document.createElement("div");
+          thumbBox.className = "part-thumb-box";
+          const img = document.createElement("img");
+          img.src = item.image_url;
+          img.alt = item.name;
+          img.loading = "lazy";
+          img.decoding = "async";
+          thumbBox.appendChild(img);
+
+          const metaRow = document.createElement("div");
+          metaRow.className = "part-meta-row";
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "part-name";
+          nameSpan.textContent = item.name;
+          const subSpan = document.createElement("span");
+          subSpan.className = "part-sub";
+          subSpan.textContent = `${item.width_px}×${item.height_px}`;
+          metaRow.appendChild(nameSpan);
+          metaRow.appendChild(subSpan);
+
+          card.appendChild(editBtn);
+          card.appendChild(delBtn);
+          card.appendChild(thumbBox);
+          card.appendChild(metaRow);
+          frag.appendChild(card);
+        });
+        gridEl.appendChild(frag);
+      }
+
+      async function loadPartsList() {
+        try {
+          const res = await fetch("/api/parts");
+          if (!res.ok) return;
+          const data = await res.json();
+          savedParts = {
+            types: Array.isArray(data.types) ? data.types : [],
+            dests: Array.isArray(data.dests) ? data.dests : [],
+          };
+
+          if (!savedParts.types.some((t) => t.id === selectedTypePartId)) {
+            selectedTypePartId = savedParts.types.length > 0 ? savedParts.types[0].id : null;
+          }
+          if (!savedParts.dests.some((d) => d.id === selectedDestPartId)) {
+            selectedDestPartId = savedParts.dests.length > 0 ? savedParts.dests[0].id : null;
+          }
+
+          renderPartsGrid(typePartsGrid, typePartsEmpty, savedParts.types, selectedTypePartId);
+          renderPartsGrid(destPartsGrid, destPartsEmpty, savedParts.dests, selectedDestPartId);
+          populateOverwriteSelect(overwriteTypePartSelect, savedParts.types, "-- 種別: 新規保存 --");
+          populateOverwriteSelect(overwriteDestPartSelect, savedParts.dests, "-- 行先: 新規保存 --");
+
+          const canCompose = Boolean(selectedTypePartId && selectedDestPartId);
+          composeExportPdfBtn.disabled = !canCompose;
+          composeExportSvgBtn.disabled = !canCompose;
+
+          if (activeTab === "compose") {
+            if (canCompose) {
+              runComposePreview();
+            } else {
+              composePreviewDataUrl = null;
+              updateDisplayedPreviewImage();
+            }
+          }
+        } catch (_) {}
+      }
+
+      refreshPartsBtn.addEventListener("click", loadPartsList);
+
+      function buildComposePayload() {
+        const rawRatio = Number(composeTypeRatioSlider.value);
+        return {
+          type_part_id: selectedTypePartId,
+          dest_part_id: selectedDestPartId,
+          width_mm: Number(composeWidthMm.value),
+          height_mm: Number(composeHeightMm.value),
+          dpi: Number(composeDpi.value),
+          type_width_ratio: rawRatio >= 15 ? rawRatio / 100.0 : null,
+          seam_offset_px: Number(composeSeamOffsetSlider.value),
+          dest_fit_mode: composeDestFitSelect.value,
+          dest_offset_x: Number(composeDestOffsetSlider.value) / 100.0,
+        };
+      }
+
+      async function runComposePreview() {
+        clearTimeout(composeTimer);
+        if (!selectedTypePartId || !selectedDestPartId) {
+          if (composeAbortController) {
+            composeAbortController.abort();
+            composeAbortController = null;
+          }
+          composeExportPdfBtn.disabled = true;
+          composeExportSvgBtn.disabled = true;
+          return;
+        }
+        composeExportPdfBtn.disabled = false;
+        composeExportSvgBtn.disabled = false;
+        if (composeAbortController) {
+          composeAbortController.abort();
+        }
+        const controller = new AbortController();
+        composeAbortController = controller;
+        const mySeq = ++composeSeq;
+        try {
+          const res = await fetch("/api/parts/compose", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(buildComposePayload()),
+            signal: controller.signal,
+          });
+          const data = await res.json().catch(() => ({}));
+          if (mySeq !== composeSeq) return;
+          if (!res.ok) {
+            showError(data.detail || "パーツ合成プレビューの生成に失敗しました。");
+            return;
+          }
+          showError("");
+          composePreviewDataUrl = data.image_data_url;
+          if (activeTab === "compose") {
+            updateDisplayedPreviewImage();
+            fitResultImageBounds();
+            metaPreview.textContent = `${data.output_width_px} × ${data.output_height_px} px`;
+            metaTarget.textContent = `${data.composed_width_mm} × ${data.composed_height_mm} mm`;
+            if (data.layer_ratios) {
+              const typesDetail =
+                Array.isArray(data.layer_ratios.types) && data.layer_ratios.types.length > 0
+                  ? data.layer_ratios.types.map((v) => `${v}%`).join("+")
+                  : `${data.layer_ratios.type}%`;
+              metaRatios.textContent =
+                `${data.layer_ratios.black}% / ${data.layer_ratios.white}% / ${typesDetail}`;
+            }
+          }
+          composeInfoText.textContent =
+            `${data.type_name} × ${data.dest_name} | ${data.composed_width_mm}×${data.composed_height_mm}mm | 種別幅 ${(data.type_width_ratio_used * 100).toFixed(1)}% | ${data.dest_action}`;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+          if (mySeq === composeSeq) {
+            showError(`パーツ合成通信エラー: ${err.message}`);
+          }
+        } finally {
+          if (composeAbortController === controller) {
+            composeAbortController = null;
+          }
+        }
+      }
+
+      function scheduleComposePreview() {
+        if (!selectedTypePartId || !selectedDestPartId) return;
+        clearTimeout(composeTimer);
+        composeTimer = setTimeout(runComposePreview, SLIDER_DEBOUNCE_MS);
+      }
+
+      [composeWidthMm, composeHeightMm, composeDpi].forEach((el) => {
+        el.addEventListener("input", scheduleComposePreview);
+      });
+      composeDestFitSelect.addEventListener("change", () => {
+        const isNative = composeDestFitSelect.value === "native";
+        composeWidthMm.disabled = isNative;
+        runComposePreview();
+      });
+      composeTypeRatioSlider.addEventListener("input", () => {
+        const v = Number(composeTypeRatioSlider.value);
+        composeTypeRatioVal.textContent = v >= 15 ? `${v.toFixed(1)}%` : "自動";
+        scheduleComposePreview();
+      });
+      composeSeamOffsetSlider.addEventListener("input", () => {
+        const v = Number(composeSeamOffsetSlider.value);
+        composeSeamOffsetVal.textContent = `${v > 0 ? "+" : ""}${v}px`;
+        scheduleComposePreview();
+      });
+      composeDestOffsetSlider.addEventListener("input", () => {
+        const v = Number(composeDestOffsetSlider.value);
+        composeDestOffsetVal.textContent = `${v > 0 ? "+" : ""}${v}%`;
+        scheduleComposePreview();
+      });
+
+      composeExportPdfBtn.addEventListener("click", async () => {
+        showError("");
+        composeExportStatusText.textContent = "";
+        if (!selectedTypePartId || !selectedDestPartId) {
+          showError("種別パーツと行先パーツを選択してください。");
+          return;
+        }
+        const payload = {
+          ...buildComposePayload(),
+          paper_size: paperSizeSelect.value,
+          paper_width_mm: paperSizeSelect.value === "custom" ? Number(paperWidthMm.value) : null,
+          paper_height_mm: paperSizeSelect.value === "custom" ? Number(paperHeightMm.value) : null,
+          auto_fill: autoFillCheckbox.checked,
+          copy_count: Number(copyCountInput.value),
+          gap_mm: Number(gapMmInput.value),
+          show_crop_marks: showCropMarksCheckbox.checked,
+        };
+        composeExportPdfBtn.disabled = true;
+        composeExportPdfBtn.textContent = "合成PDF生成中...";
+        try {
+          const res = await fetch("/api/parts/compose/export/pdf", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            showError(err.detail || "合成PDFの生成に失敗しました。");
+            return;
+          }
+          const items = res.headers.get("X-Items-Placed") || "-";
+          const pages = res.headers.get("X-Page-Count") || "-";
+          const blob = await res.blob();
+          triggerBlobDownload(blob, "composed_direction_sign_stickers.pdf");
+          composeExportStatusText.textContent = `PDF生成完了（${pages}ページ / ${items}コマ面付け）`;
+        } catch (err) {
+          showError(`合成PDF通信エラー: ${err.message}`);
+        } finally {
+          composeExportPdfBtn.disabled = false;
+          composeExportPdfBtn.textContent = "合成結果をPDF出力";
+        }
+      });
+
+      composeExportSvgBtn.addEventListener("click", async () => {
+        showError("");
+        composeExportStatusText.textContent = "";
+        if (!selectedTypePartId || !selectedDestPartId) {
+          showError("種別パーツと行先パーツを選択してください。");
+          return;
+        }
+        const payload = {
+          ...buildComposePayload(),
+          mirror: svgMirrorCheckbox.checked,
+          exclude_black: svgExcludeBlackCheckbox.checked,
+          include_type_colors: svgIncludeTypesCheckbox.checked,
+        };
+        composeExportSvgBtn.disabled = true;
+        composeExportSvgBtn.textContent = "合成SVG生成中...";
+        try {
+          const res = await fetch("/api/parts/compose/export/svg", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            showError(err.detail || "合成SVGの生成に失敗しました。");
+            return;
+          }
+          const layers = res.headers.get("X-Svg-Layers") || "-";
+          const blob = await res.blob();
+          triggerBlobDownload(blob, "composed_direction_sign_inreta.svg");
+          composeExportStatusText.textContent = `SVG生成完了（レイヤー: ${layers}）`;
+        } catch (err) {
+          showError(`合成SVG通信エラー: ${err.message}`);
+        } finally {
+          composeExportSvgBtn.disabled = false;
+          composeExportSvgBtn.textContent = "合成結果をSVG出力";
+        }
+      });
+
+      updateRoundPenPanelUI();
+      resizeCanvasToContainer();
+      refreshLocalImages();
+      loadPartsList();
+    })();
+  </script>
+</body>
+</html>
